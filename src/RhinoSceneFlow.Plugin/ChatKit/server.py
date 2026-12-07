@@ -132,8 +132,18 @@ async def startup():asyncio.create_task(replies())
 async def health():return dict(ok=True,backend='openai-chatkit',agent='codex-local')
 @app.get('/')
 async def index(request:Request):
-    authorized(request);text=(Path(__file__).parent/'index.html').read_text('utf-8')
-    return HTMLResponse(text.replace('__TOKEN__',token).replace('__BASE__',base))
+    authorized(request)
+    return index_page(token)
+@app.get('/browser')
+async def browser(request:Request):
+    # The browser receives its token in the URL fragment, which is never sent in HTTP requests.
+    if request.url.netloc != f'127.0.0.1:{args.port}':raise HTTPException(403,'Loopback required')
+    return index_page('')
+def index_page(page_token):
+    text=(Path(__file__).parent/'index.html').read_text('utf-8')
+    return HTMLResponse(text.replace('__TOKEN__',page_token).replace('__BASE__',base),
+                        headers={'Cache-Control':'no-store','Referrer-Policy':'no-referrer',
+                                 'Content-Security-Policy':"frame-ancestors 'none'; base-uri 'none'; form-action 'none'"})
 @app.post('/chatkit')
 async def chat(request:Request):
     authorized(request);body=await request.body()

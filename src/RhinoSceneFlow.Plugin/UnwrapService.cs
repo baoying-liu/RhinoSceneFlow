@@ -42,8 +42,9 @@ public static class UnwrapService
             guide=path.Select(p=>new Vec3(p.X/unit,p.Y/unit,p.Z/unit)).ToArray();
         }
         if(jobs.Values.Any(v=>v.Job.Status=="running"))throw new InvalidOperationException("已有 xatlas 任务正在运行。");
-        string executable=Path.Combine(Path.GetDirectoryName(typeof(UnwrapService).Assembly.Location)!,"SceneFlow.UvWorker.exe");
-        if(!File.Exists(executable))throw new FileNotFoundException("请安装包含 C++ xatlas worker 的完整插件包。",executable);
+        string workerName=OperatingSystem.IsMacOS()?"SceneFlow.UvWorker":"SceneFlow.UvWorker.exe";
+        string executable=Path.Combine(Path.GetDirectoryName(typeof(UnwrapService).Assembly.Location)!,workerName);
+        if(method=="xatlas"&&!File.Exists(executable))throw new FileNotFoundException("请安装包含 C++ xatlas worker 的完整插件包。",executable);
         double scale=MaterialService.UnitScale(doc);var ids=MaterialService.ResolveTargets(doc,objects,layers);uint serial=doc.RuntimeSerialNumber;
         var clock=System.Diagnostics.Stopwatch.StartNew();var inputs=ids.Select(id=>Capture(doc.Objects.FindId(id)!,scale)).ToArray();var job=new UnwrapJob();var cancel=new CancellationTokenSource();jobs.Add(job.Id,(job,cancel,serial));
         _=Task.Run(async()=>

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 
@@ -12,14 +13,41 @@ public static class CodexImageRunner
     public static string? FindExecutable()
     {
         var candidates=new List<string>();
+        bool windows=OperatingSystem.IsWindows();
+        string name=windows?"codex.exe":"codex";
         string? configured=Environment.GetEnvironmentVariable("RHINOSCENEFLOW_CODEX");if(!string.IsNullOrWhiteSpace(configured))candidates.Add(configured);
         foreach(string path in (Environment.GetEnvironmentVariable("PATH")??"").Split(Path.PathSeparator))
-            if(!string.IsNullOrWhiteSpace(path))candidates.Add(Path.Combine(path.Trim('"'),"codex.exe"));
+            if(!string.IsNullOrWhiteSpace(path))candidates.Add(Path.Combine(path.Trim('"'),name));
         string profile=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        candidates.Add(Path.Combine(profile,".codex","bin","codex.exe"));
+        candidates.Add(Path.Combine(profile,".codex","bin",name));
+        if(OperatingSystem.IsMacOS())
+        {
+            candidates.Add(Path.Combine(profile,".local","bin",name));
+            candidates.Add("/opt/homebrew/bin/codex");
+            candidates.Add("/usr/local/bin/codex");
+            candidates.Add(Path.Combine(profile,"Applications","Codex.app","Contents","Resources",name));
+            candidates.Add("/Applications/Codex.app/Contents/Resources/codex");
+            candidates.Add(Path.Combine(profile,"Applications","ChatGPT.app","Contents","Resources","codex-cli","bin",name));
+            candidates.Add("/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex");
+        }
         string extensions=Path.Combine(profile,".vscode","extensions");
-        if(Directory.Exists(extensions))candidates.AddRange(Directory.EnumerateDirectories(extensions,"openai.chatgpt-*").OrderByDescending(Directory.GetLastWriteTimeUtc).Select(p=>Path.Combine(p,"bin","windows-x86_64","codex.exe")));
-        return candidates.FirstOrDefault(p=>Path.IsPathFullyQualified(p)&&Path.GetExtension(p).Equals(".exe",StringComparison.OrdinalIgnoreCase)&&File.Exists(p));
+        string[] platforms=windows?["windows-x86_64"]:
+            OperatingSystem.IsMacOS()&&RuntimeInformation.ProcessArchitecture==Architecture.Arm64?["macos-aarch64","darwin-arm64"]:
+            OperatingSystem.IsMacOS()?["macos-x86_64","darwin-x64"]:[];
+        if(Directory.Exists(extensions))
+            candidates.AddRange(Directory.EnumerateDirectories(extensions,"openai.chatgpt-*").OrderByDescending(Directory.GetLastWriteTimeUtc).SelectMany(p=>platforms.Select(platform=>Path.Combine(p,"bin",platform,name))));
+        return candidates.FirstOrDefault(IsExecutable);
+    }
+    private static bool IsExecutable(string path)
+    {
+        if(!Path.IsPathFullyQualified(path)||!File.Exists(path))return false;
+        if(OperatingSystem.IsWindows())return Path.GetExtension(path).Equals(".exe",StringComparison.OrdinalIgnoreCase);
+        try
+        {
+            return (File.GetUnixFileMode(path)&(UnixFileMode.UserExecute|UnixFileMode.GroupExecute|UnixFileMode.OtherExecute))!=0;
+        }
+        catch(IOException){return false;}
+        catch(UnauthorizedAccessException){return false;}
     }
     internal static ProcessStartInfo StartInfo(string executable,IEnumerable<string> args,string directory)
     {

@@ -179,9 +179,28 @@ public static class WorkbenchService
                 foreach(var layer in row.Layers.Where(l=>l.Enabled&&l.Kind=="display").DistinctBy(l=>l.Mode))
                 {
                     token.ThrowIfCancellationRequested();
-                    using var bitmap=scope.Capture(layer.Mode,row.Width,row.Height,false);
                     var image=new DiskPassImage(prepared.Staging,row.Width,row.Height,[new("Display",new(0,0,0))],true);
                     prepared.Display.Add(layer.Mode,image);
+#if SCENEFLOW_MAC
+                    // Native Rhino captures wrap an NSImage. The macOS drawing shim cannot LockBits on that wrapper.
+                    string capturePath=Path.Combine(prepared.Staging,"native-capture.png");
+                    try
+                    {
+                        using(var bitmap=scope.Capture(layer.Mode,row.Width,row.Height,false))bitmap.Save(capturePath,ImageFormat.Png);
+                        token.ThrowIfCancellationRequested();
+                        var capture=RasterFile.Read(capturePath,8192);
+                        if(capture.Width!=row.Width||capture.Height!=row.Height)
+                            throw new InvalidDataException("Rhino 捕获的像素尺寸与导出设置不符。");
+                        int stride=capture.Width*4;
+                        for(int y=0;y<capture.Height;y++)
+                        {
+                            token.ThrowIfCancellationRequested();
+                            image.WriteRgbaRow(y,0,capture.Pixels.AsSpan(y*stride,stride));
+                        }
+                    }
+                    finally{File.Delete(capturePath);}
+#else
+                    using var bitmap=scope.Capture(layer.Mode,row.Width,row.Height,false);
                     var bits=bitmap.LockBits(new(0,0,bitmap.Width,bitmap.Height),ImageLockMode.ReadOnly,PixelFormat.Format32bppArgb);
                     try
                     {
@@ -194,6 +213,7 @@ public static class WorkbenchService
                         }
                     }
                     finally{bitmap.UnlockBits(bits);}
+#endif
                 }
             }
             if(row.Layers.Any(l=>l.Enabled&&l.Kind is "material" or "shadow" or "texture" or "plants" or "color" or "depth" or "emission"))

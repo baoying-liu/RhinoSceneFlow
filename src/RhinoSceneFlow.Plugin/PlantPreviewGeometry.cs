@@ -62,9 +62,13 @@ internal sealed class PlantPreviewGeometry:IDisposable
         string temp=target+"."+Guid.NewGuid().ToString("N")+".tmp";
         try
         {
+#if SCENEFLOW_MAC
+            using(var file=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None))RasterFile.WritePng(file,image.Width,image.Height,colors,alpha:false);
+#else
             using var bitmap=new System.Drawing.Bitmap(image.Width,image.Height,PixelFormat.Format24bppRgb);var bits=bitmap.LockBits(new(0,0,image.Width,image.Height),ImageLockMode.WriteOnly,PixelFormat.Format24bppRgb);
             try{var row=new byte[Math.Abs(bits.Stride)];for(int y=0;y<image.Height;y++){for(int x=0;x<image.Width;x++)for(int c=0;c<3;c++)row[x*3+c]=colors[(y*image.Width+x)*3+2-c];Marshal.Copy(row,0,bits.Scan0+y*bits.Stride,row.Length);}}finally{bitmap.UnlockBits(bits);}
             using(var file=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None))bitmap.Save(file,ImageFormat.Png);
+#endif
             try{File.Move(temp,target,false);}catch(IOException) when(File.Exists(target)){}
         }
         finally{if(File.Exists(temp))File.Delete(temp);}return target;

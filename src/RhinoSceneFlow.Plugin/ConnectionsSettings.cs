@@ -14,7 +14,7 @@ internal sealed class ConnectionsSettings : Panel
     internal ConnectionsSettings()
     {
         var content = Ui.Layout();
-        content.AddRow(ToolUi.Note(T("安装目标：正式 Rhino；沙盒通道使用独立部署。", "Install target: standard Rhino. Sandbox channels use isolated deployments.")));
+        if (OperatingSystem.IsWindows()) content.AddRow(ToolUi.Note(T("安装目标：正式 Rhino；沙盒通道使用独立部署。", "Install target: standard Rhino. Sandbox channels use isolated deployments.")));
         content.AddRow(environment);
         content.AddRow(Ui.Button(T("检测环境与登录", "Check environment and sign-in"), () => Run(ConnectionService.CheckAsync)));
         content.AddRow(ToolUi.Heading(T("AI 账号", "AI account")));
@@ -30,15 +30,20 @@ internal sealed class ConnectionsSettings : Panel
         content.AddRow(ToolUi.Note(T("依赖 McNeel 原厂 Rhino MCP Platform。先安装并启动 Platform，再按官方说明把客户端连接到它的实际地址。沙盒管理端口不是发布版 MCP 地址。", "Requires McNeel's original Rhino MCP Platform. Install and start Platform, then connect your client to its actual address using the official guide. Sandbox management ports are not production MCP addresses.")));
         content.AddRow(Ui.Button(T("原厂 MCP 配置说明", "Official MCP configuration guide"), () => Open("https://mcneel.github.io/RhinoAI/docs/getting-started/")));
         content.AddRow(ToolUi.Heading(T("软件更新", "Software updates")));
-        automatic.Text = T("启动时自动检查新版", "Check for updates on startup"); automatic.Checked = ReleaseService.AutoCheck;
+        automatic.Text = "启动时自动检查新版"; automatic.Checked = ReleaseService.AutoCheck;
         automatic.CheckedChanged += (_, _) => { try { ReleaseService.AutoCheck = automatic.Checked == true; } catch (Exception e) { error.Text = e.Message; } };
         content.AddRow(automatic); content.AddRow(update);
         check = Ui.Button(T("检查更新", "Check for updates"), () => Run(ReleaseService.CheckAsync));
         download = Ui.Button(T("下载并校验更新", "Download and verify update"), () => Run(ReleaseService.DownloadAsync));
         install = Ui.Button(T("保存并关闭 Rhino 以更新", "Save and close Rhino to update"), () => Run(ReleaseService.InstallAfterExitAsync));
-        content.AddRow(check); content.AddRow(download); content.AddRow(install);
+        content.AddRow(check);
+        if (OperatingSystem.IsWindows())
+        {
+            content.AddRow(download);
+            content.AddRow(install);
+        }
         content.AddRow(Ui.Button(T("查看发行版本", "View releases"), () => Open(ReleaseFeed.ReleasesPage)));
-        content.AddRow(ToolUi.Note(T("退出时仍由 Rhino 询问是否保存。取消退出不会强制关闭。更新和卸载保留素材库、画板与账号授权。", "Rhino still asks whether to save on exit; cancelling never forces it closed. Updates and uninstall retain libraries, boards and account authorization.")));
+        if (OperatingSystem.IsWindows()) content.AddRow(ToolUi.Note(T("退出时仍由 Rhino 询问是否保存。取消退出不会强制关闭。更新和卸载保留素材库、画板与账号授权。", "Rhino still asks whether to save on exit; cancelling never forces it closed. Updates and uninstall retain libraries, boards and account authorization.")));
         content.AddRow(error); Content = content;
         timer.Elapsed += (_, _) => RefreshSafely();
         if (RefreshSafely()) timer.Start();
@@ -61,7 +66,7 @@ internal sealed class ConnectionsSettings : Panel
         bool Flag(string name) => state.RootElement.GetProperty(name).GetBoolean();
         string Yes(bool value) => value ? T("就绪", "Ready") : T("未就绪", "Not ready");
         environment.Text = (InstallationContext.Sandbox ? T("当前：沙盒（禁止正式安装与更新）", "Current: sandbox (production installation/update disabled)") : InstallationContext.Managed ? T("当前：正式安装", "Current: managed installation") : T("当前：开发／手动安装", "Current: development/manual installation")) + "\n" +
-            T("MCP 已加载：", "MCP loaded: ") + Yes(Flag("platformLoaded")) + "\n" + T("Python 环境：", "Python runtime: ") + (ConnectionService.Runtime == "ready" ? T("依赖导入通过", "Dependency imports passed") : ConnectionService.Runtime == "not_checked" ? T("尚未检测", "Not checked") : T("需检测或修复", "Check or repair required")) + "\n" + "WebView2: " + Yes(Flag("webViewInstalled"));
+            T("MCP 已加载：", "MCP loaded: ") + Yes(Flag("platformLoaded")) + "\n" + T("Python 环境：", "Python runtime: ") + (ConnectionService.Runtime == "ready" ? T("依赖导入通过", "Dependency imports passed") : ConnectionService.Runtime == "not_checked" ? T("尚未检测", "Not checked") : T("需检测或修复", "Check or repair required")) + "\n" + (OperatingSystem.IsMacOS() ? T("系统浏览器：", "System browser: ") : "WebView2: ") + Yes(Flag("webViewInstalled"));
         string auth = ConnectionService.Auth switch
         {
             "chatgpt" => T("已通过 ChatGPT 登录 Codex", "Codex signed in with ChatGPT"),

@@ -73,11 +73,16 @@ public static class PlantService
         var file=new FileInfo(path);if(!file.Exists)throw new FileNotFoundException("植物素材丢失。",path);
         if(images.TryGetValue(path,out var cached)&&cached.Stamp==file.LastWriteTimeUtc&&cached.Length==file.Length)return cached.Image;
         if(hash.Length>0&&!RandomImage.Hash(path).Equals(hash,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("植物图片校验失败。");
+#if SCENEFLOW_MAC
+        var result=RasterFile.Read(path,8192,"植物 PNG 最大 8192 像素。");
+#else
         using var source=new System.Drawing.Bitmap(path);if(source.Width>8192||source.Height>8192)throw new ArgumentException("植物 PNG 最大 8192 像素。");
         using var bitmap=new System.Drawing.Bitmap(source.Width,source.Height,PixelFormat.Format32bppArgb);using(var g=System.Drawing.Graphics.FromImage(bitmap))g.DrawImageUnscaled(source,0,0);
         var bits=bitmap.LockBits(new(0,0,bitmap.Width,bitmap.Height),ImageLockMode.ReadOnly,PixelFormat.Format32bppArgb);var rgba=new byte[bitmap.Width*bitmap.Height*4];var row=new byte[bitmap.Width*4];
         try{for(int y=0;y<bitmap.Height;y++){Marshal.Copy(bits.Scan0+y*bits.Stride,row,0,row.Length);for(int x=0;x<bitmap.Width;x++){int p=(y*bitmap.Width+x)*4;rgba[p]=row[x*4+2];rgba[p+1]=row[x*4+1];rgba[p+2]=row[x*4];rgba[p+3]=row[x*4+3];}}}finally{bitmap.UnlockBits(bits);}
-        var result=new RgbaTexture(bitmap.Width,bitmap.Height,rgba);if(images.Count>=32||images.Values.Sum(v=>v.Image.Pixels.LongLength)+rgba.LongLength>256L*1024*1024)images.Clear();images[path]=(file.LastWriteTimeUtc,file.Length,result);return result;
+        var result=new RgbaTexture(bitmap.Width,bitmap.Height,rgba);
+#endif
+        if(images.Count>=32||images.Values.Sum(v=>v.Image.Pixels.LongLength)+result.Pixels.LongLength>256L*1024*1024)images.Clear();images[path]=(file.LastWriteTimeUtc,file.Length,result);return result;
     }
     public static MaterialAsset Import(MaterialAsset asset,string path)
     {
@@ -88,8 +93,12 @@ public static class PlantService
         string temp=Path.Combine(Path.GetTempPath(),"SceneFlowPlant-"+Guid.NewGuid().ToString("N")+".png");
         try
         {
+#if SCENEFLOW_MAC
+            using(var output=File.Create(temp))RasterFile.WriteCropPng(output,image,left,top,right-left,bottom-top);
+#else
             using var source=new System.Drawing.Bitmap(path);using var crop=source.Clone(new System.Drawing.Rectangle(left,top,right-left,bottom-top),PixelFormat.Format32bppArgb);crop.Save(temp,ImageFormat.Png);
-            asset=MaterialLibrary.Clone(asset);asset.WidthMeters=asset.HeightMeters*crop.Width/crop.Height;asset.Randomization=new();
+#endif
+            asset=MaterialLibrary.Clone(asset);asset.WidthMeters=asset.HeightMeters*(right-left)/(bottom-top);asset.Randomization=new();
             double weighted=0,total=0;for(int y=Math.Max(top,bottom-Math.Max(2,(bottom-top)/100));y<bottom;y++)for(int x=left;x<right;x++){double a=image.Pixels[(y*image.Width+x)*4+3];weighted+=(x+.5-left)*a;total+=a;}
             asset.Plant!.AnchorU=total>0?Math.Clamp(weighted/total/(right-left),0,1):.5;asset.Plant.AnchorV=0;
             return Library.Import(asset,new Dictionary<string,string>{{"baseColor",temp}});

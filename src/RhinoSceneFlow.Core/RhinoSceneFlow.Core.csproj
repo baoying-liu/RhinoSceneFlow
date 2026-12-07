@@ -3,5 +3,13 @@
   <ItemGroup>
     <PackageReference Include="geometry3Sharp" Version="1.0.324" />
   </ItemGroup>
+  <ItemGroup Condition="'$(SceneFlowMacOS)'=='true'">
+    <PackageReference Include="StbImageSharp" Version="2.30.16" />
+    <PackageReference Include="StbImageWriteSharp" Version="1.16.7" />
+    <None Include="../../third-party/StbSharp/*.txt" Link="Notices/StbSharp/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(SceneFlowMacOS)'!='true'">
+    <Compile Remove="RasterFile.cs" />
+  </ItemGroup>
   <ItemGroup><Compile Include="../../third-party/FastNoiseLite/FastNoiseLite.cs" Link="ThirdParty/FastNoiseLite.cs" /></ItemGroup>
 </Project>

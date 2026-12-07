@@ -232,16 +232,37 @@ public sealed class MaterialShelf:Panel
     private Bitmap Swatch(MaterialAsset asset)
     {
         if(swatches.TryGetValue(asset.Id,out var value))return value;
+#if SCENEFLOW_MAC
+        using var original=new Bitmap(MaterialService.Library.MapPath(asset,"baseColor"));
+        using var small=new Bitmap(original,16,16);
+        float r=0,g=0,b=0;
+        for(int y=0;y<16;y++)for(int x=0;x<16;x++){var c=small.GetPixel(x,y);r+=c.R;g+=c.G;b+=c.B;}
+        var circle=new Bitmap(28,28,PixelFormat.Format32bppRgba);
+        using(var graphics=new Graphics(circle))
+        {
+            graphics.Clear(Colors.Transparent);
+            graphics.FillEllipse(new Color(r/256,g/256,b/256),2,2,24,24);
+        }
+        swatches.Add(asset.Id,circle);return circle;
+#else
         using var original=new System.Drawing.Bitmap(MaterialService.Library.MapPath(asset,"baseColor"));using var small=new System.Drawing.Bitmap(original,16,16);long r=0,g=0,b=0;for(int y=0;y<16;y++)for(int x=0;x<16;x++){var c=small.GetPixel(x,y);r+=c.R;g+=c.G;b+=c.B;}
         using var circle=new System.Drawing.Bitmap(28,28);using(var gfx=System.Drawing.Graphics.FromImage(circle)){gfx.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;gfx.Clear(System.Drawing.Color.Transparent);using var brush=new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb((int)(r/256),(int)(g/256),(int)(b/256)));gfx.FillEllipse(brush,2,2,24,24);}value=Ui.Bitmap(circle);swatches.Add(asset.Id,value);return value;
+#endif
     }
     public void Select(Guid id,bool notify=true)
     {
         if(notify){select(id);return;}
         var a=MaterialService.Library.Get(id);selected=id;selectedRevision=a.CatalogRevision;name.Text=a.Name;categoryEdit.Text=a.Category;tagsEdit.Text=string.Join("，",a.Tags);
         binding=true;try{list.SelectedRow=Array.FindIndex(rows,r=>(Guid)r[2]==id);}finally{binding=false;}
+#if SCENEFLOW_MAC
+        using(var original=new Bitmap(MaterialService.Library.MapPath(a,"baseColor")))
+        {
+            var old=preview.Image;preview.Image=new Bitmap(original,260,180);old?.Dispose();
+        }
+#else
         using(var original=new System.Drawing.Bitmap(MaterialService.Library.MapPath(a,"baseColor")))
         using(var thumb=new System.Drawing.Bitmap(original,260,180)){var old=preview.Image;preview.Image=Ui.Bitmap(thumb);old?.Dispose();}
+#endif
         inspector.Visible=true;described=a;previewNotes.Clear();Describe();
         try{using var sphere=NativeMaterialPreview.Render(a);var old=preview.Image;preview.Image=Ui.Bitmap(sphere);old?.Dispose();}catch(Exception e){previewNotes.Add(e.Message);Describe();}
         if(a.Randomization.ResolvedMode!="off"&&RandomTextureService.TryResolve(MaterialService.Library,a,Guid.Empty)==null){previewNotes.Add("随机缓存尚未准备，球体暂显示原图。");Describe();}

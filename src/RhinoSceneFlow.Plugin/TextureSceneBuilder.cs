@@ -113,6 +113,22 @@ internal sealed class TextureSceneBuilder(RhinoDoc doc,bool colorsOnly=false,boo
     }
     private PixelTexture ReadBitmap(string path,bool repeatU,bool repeatV)
     {
+#if SCENEFLOW_MAC
+        var (width,height)=RasterFile.Dimensions(path);
+        if(width>8192||height>8192)throw new NotSupportedException("颜色贴图每边最多 8192 像素。");
+        long size=(long)width*height*3;
+        if(bytes+size>536_870_912)throw new NotSupportedException("场景颜色贴图解码超过 512 MiB，请降低源图分辨率。");
+        var image=RasterFile.Read(path,8192,"颜色贴图每边最多 8192 像素。");
+        if(image.Width!=width||image.Height!=height)throw new IOException("颜色贴图在读取期间已更改。");
+        var data=new byte[(int)size];
+        for(int i=0,p=0;i<data.Length;i+=3,p+=4)
+        {
+            if(!colorsOnly&&image.Pixels[p+3]!=255)throw new NotSupportedException("材质贴图通道暂不支持 PNG 透明裁切，请使用不透明颜色图。");
+            data[i]=image.Pixels[p];data[i+1]=image.Pixels[p+1];data[i+2]=image.Pixels[p+2];
+        }
+        bytes+=size;
+        return new(width,height,data,repeatU,repeatV);
+#else
         using var source=new Bitmap(path);
         if(source.Width>8192||source.Height>8192)throw new NotSupportedException("颜色贴图每边最多 8192 像素。");
         long size=(long)source.Width*source.Height*3;if(bytes+size>536_870_912)throw new NotSupportedException("场景颜色贴图解码超过 512 MiB，请降低源图分辨率。");bytes+=size;
@@ -129,5 +145,6 @@ internal sealed class TextureSceneBuilder(RhinoDoc doc,bool colorsOnly=false,boo
         }
         finally{image.UnlockBits(bits);}
         return new(image.Width,image.Height,data,repeatU,repeatV);
+#endif
     }
 }

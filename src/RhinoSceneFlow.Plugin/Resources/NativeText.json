@@ -1285,7 +1285,7 @@
   },
   {
     "zh": "生成四季版本（默认只生成夏季）",
-    "en": "Generate all seasons (summer only by default)",
+    "en": "Generate all seasons",
     "shortZh": "生成四季",
     "shortEn": "All seasons"
   },
@@ -2935,7 +2935,7 @@
   },
   {
     "zh": "启动时自动检查新版",
-    "en": "Check for updates on startup",
+    "en": "Check updates on launch",
     "shortZh": "启动检查",
     "shortEn": "Check on startup"
   },

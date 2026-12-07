@@ -29,6 +29,8 @@ public static class RandomTextureService
     internal static void CancelDocument(uint document){foreach(var e in jobs.Values.Where(v=>v.Document==document&&v.Job.Status=="running"))e.Cancel.Cancel();}
     internal static void Stop(){stopping=true;foreach(var e in jobs.Values)e.Cancel.Cancel();}
     private static void Ui(Action action){if(!stopping)RhinoApp.InvokeOnUiThread(new Action(()=>{if(!stopping)action();}));}
+    private static string WorkerPath()=>Path.Combine(Path.GetDirectoryName(typeof(RandomTextureService).Assembly.Location)!,"TextureWorker",
+        OperatingSystem.IsMacOS()?"SceneFlow.TextureWorker":"SceneFlow.TextureWorker.exe");
     private static TextureBakeRequest Request(MaterialLibrary library,MaterialAsset asset,Guid instance)
     {
         int seed=asset.Randomization.InstanceSeed(instance);
@@ -91,7 +93,7 @@ public static class RandomTextureService
         foreach(string slot in slots)foreach(Guid instance in asset.Randomization.ResolvedMode=="object"?instances:new[]{Guid.Empty})
         {
             token.ThrowIfCancellationRequested();var r=SeasonRequest(library,asset,slot,instance);if(Cached(r)!=null)continue;
-            string exe=Path.Combine(Path.GetDirectoryName(typeof(RandomTextureService).Assembly.Location)!,"TextureWorker","SceneFlow.TextureWorker.exe");if(!File.Exists(exe))throw new FileNotFoundException("缺少随机贴图 Worker。",exe);
+            string exe=WorkerPath();if(!File.Exists(exe))throw new FileNotFoundException("缺少随机贴图 Worker。",exe);
             string path=Path.Combine(work,"season-bake-"+r.Key[..24]+".json");await File.WriteAllTextAsync(path,JsonSerializer.Serialize(r,MaterialLibrary.Json),token);
             using var child=new Process{StartInfo=new(exe){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true}};child.StartInfo.ArgumentList.Add(path);child.Start();
             void Kill(){try{if(!child.HasExited)child.Kill(true);}catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}}
@@ -109,7 +111,7 @@ public static class RandomTextureService
         var ids=preview?[]:MaterialService.ResolveTargets(doc,objects,layers);
         var requests=Instances(asset,ids,layers).Where(_=>asset.Randomization.ResolvedMode!="off").Select(id=>Request(library,asset,id)).ToArray();
         uint serial=doc.RuntimeSerialNumber;var cancel=new CancellationTokenSource();var job=new RandomTextureJob();jobs.Add(job.Id,new(job,cancel,serial));
-        string exe=Path.Combine(Path.GetDirectoryName(typeof(RandomTextureService).Assembly.Location)!,"TextureWorker","SceneFlow.TextureWorker.exe");
+        string exe=WorkerPath();
         string work=Path.Combine(library.Root,"cache","random-jobs",job.Id.ToString("N"));
         _=Task.Run(async()=>
         {

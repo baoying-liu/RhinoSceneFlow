@@ -1,25 +1,29 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework Condition="'$(SceneFlowMacOS)' != 'true'">net8.0-windows</TargetFramework>
+    <TargetFramework Condition="'$(SceneFlowMacOS)' == 'true'">net8.0</TargetFramework>
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
     <TargetExt>.rhp</TargetExt>
-    <PlatformTarget>x64</PlatformTarget>
+    <PlatformTarget Condition="'$(SceneFlowMacOS)' != 'true'">x64</PlatformTarget>
+    <PlatformTarget Condition="'$(SceneFlowMacOS)' == 'true'">AnyCPU</PlatformTarget>
+    <DefineConstants Condition="'$(SceneFlowMacOS)' == 'true'">$(DefineConstants);SCENEFLOW_MAC</DefineConstants>
+    <RhinoSystem Condition="'$(SceneFlowMacOS)' == 'true' and '$(RhinoSystem)' == ''">/Applications/Rhino 8.app/Contents/Frameworks/RhCore.framework/Versions/A/Resources</RhinoSystem>
     <RhinoSystem Condition="'$(RhinoSystem)'==''">C:\Program Files\Rhino 8\System</RhinoSystem>
   </PropertyGroup>
   <ItemGroup>
-    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />
-    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WPF" />
-    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4314.35" ExcludeAssets="runtime" />
+    <FrameworkReference Condition="'$(SceneFlowMacOS)' != 'true'" Include="Microsoft.WindowsDesktop.App.WindowsForms" />
+    <FrameworkReference Condition="'$(SceneFlowMacOS)' != 'true'" Include="Microsoft.WindowsDesktop.App.WPF" />
+    <PackageReference Condition="'$(SceneFlowMacOS)' != 'true'" Include="Microsoft.Web.WebView2" Version="1.0.4314.35" ExcludeAssets="runtime" />
     <ProjectReference Include="../RhinoSceneFlow.Core/RhinoSceneFlow.Core.csproj" />
-    <ProjectReference Include="../RhinoSceneFlow.TextureWorker/RhinoSceneFlow.TextureWorker.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Condition="'$(SceneFlowMacOS)' != 'true'" Include="../RhinoSceneFlow.TextureWorker/RhinoSceneFlow.TextureWorker.csproj" ReferenceOutputAssembly="false" />
     <Reference Include="RhinoCommon"><HintPath>$(RhinoSystem)\RhinoCommon.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Eto"><HintPath>$(RhinoSystem)\Eto.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Rhino.UI"><HintPath>$(RhinoSystem)\Rhino.UI.dll</HintPath><Private>false</Private></Reference>
   </ItemGroup>
-  <Target Name="BuildNativeUv" BeforeTargets="PrepareForBuild">
+  <Target Condition="'$(SceneFlowMacOS)' != 'true'" Name="BuildNativeUv" BeforeTargets="PrepareForBuild">
     <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)/../../scripts/Build-NativeUv.ps1&quot; -Configuration $(Configuration)" />
   </Target>
-  <ItemGroup><None Include="../../artifacts/native-uv-build/$(Configuration)/SceneFlow.UvWorker.exe" Link="SceneFlow.UvWorker.exe" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
+  <ItemGroup Condition="'$(SceneFlowMacOS)' != 'true'"><None Include="../../artifacts/native-uv-build/$(Configuration)/SceneFlow.UvWorker.exe" Link="SceneFlow.UvWorker.exe" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
   <ItemGroup><None Update="ChatKit/*.py;ChatKit/*.html;ChatKit/*.txt" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
   <ItemGroup><None Update="PostProduction/*.py;PostProduction/*.html;PostProduction/*.js;PostProduction/*.css;PostProduction/*.txt" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
   <ItemGroup><None Update="PostProduction/vendor/**/*" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
@@ -30,7 +34,7 @@
     <WriteLinesToFile File="$(TargetDir)PostProduction/version.txt" Lines="$(Version)" Overwrite="true" Encoding="UTF-8" />
     <Delete Files="$(TargetDir)runtimes/win-x86/native/WebView2Loader.dll;$(TargetDir)runtimes/win-arm64/native/WebView2Loader.dll" />
   </Target>
-  <Target Name="CopyTextureWorker" AfterTargets="Build">
+  <Target Condition="'$(SceneFlowMacOS)' != 'true'" Name="CopyTextureWorker" AfterTargets="Build">
     <MSBuild Projects="../RhinoSceneFlow.TextureWorker/RhinoSceneFlow.TextureWorker.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
       <Output TaskParameter="TargetOutputs" ItemName="TextureWorkerTarget" />
     </MSBuild>
@@ -38,4 +42,12 @@
     <ItemGroup><TextureWorkerFiles Include="$(TextureWorkerDirectory)/SceneFlow.TextureWorker.*;$(TextureWorkerDirectory)/RhinoSceneFlow.Core.dll;$(TextureWorkerDirectory)/geometry3Sharp.dll" /></ItemGroup>
     <Copy SourceFiles="@(TextureWorkerFiles)" DestinationFolder="$(TargetDir)TextureWorker" />
   </Target>
+  <ItemGroup Condition="'$(SceneFlowMacOS)' == 'true'">
+    <AssemblyAttribute Include="System.Runtime.Versioning.SupportedOSPlatformAttribute">
+      <_Parameter1>macos13.0</_Parameter1>
+    </AssemblyAttribute>
+    <Reference Include="System.Drawing.Common"><HintPath>$(RhinoSystem)/System.Drawing.Common.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="System.Windows.Forms"><HintPath>$(RhinoSystem)/System.Windows.Forms.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="System.Windows.Forms.Primitives"><HintPath>$(RhinoSystem)/System.Windows.Forms.Primitives.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
 </Project>

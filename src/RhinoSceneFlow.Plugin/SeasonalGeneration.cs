@@ -56,11 +56,23 @@ public static class SeasonalGeneration
                         var refs=new List<string>{reference};if(plan&&Seasons.Has(asset,"summer",true))refs.Add(library.MapPath(asset,asset.Seasonal.Variants["summer"].Plan!));
                         var result=await CodexMaterialChatRunner.RunAsync(Path.Combine(directory,season+(plan?"-plan":"-elevation")),"Asset: "+asset.Name+"\nVerified taxon: "+asset.Plant?.ScientificName+"\nTarget season: "+season+"\nClimate: "+preferences.GenerationClimate+"\nSeason reasoning: "+aliases.Single(a=>a.Season==season).Reason,refs.ToArray(),s=>job.Stage=s,token,system);
                         if(result.ImagePath==null)throw new InvalidOperationException("没有生成新的季节图片："+result.Reply);
+#if SCENEFLOW_MAC
+                        var bitmap=RasterFile.Read(result.ImagePath,8192,"季节图片超过 8192 像素。");
+                        if(plant)
+                        {
+                            int clear=0,solid=0;
+                            for(int y=0;y<bitmap.Height;y+=Math.Max(1,bitmap.Height/256))
+                            for(int x=0;x<bitmap.Width;x+=Math.Max(1,bitmap.Width/256))
+                                if(bitmap.Pixels[(y*bitmap.Width+x)*4+3]<2)clear++;else solid++;
+                            if(clear<16||solid<16)throw new InvalidDataException("植物季节图需要真实透明背景和可见植株。");
+                        }
+#else
                         using(var bitmap=new System.Drawing.Bitmap(result.ImagePath))
                         {
                             if(bitmap.Width>8192||bitmap.Height>8192)throw new InvalidDataException("季节图片超过 8192 像素。");
                             if(plant){int clear=0,solid=0;for(int y=0;y<bitmap.Height;y+=Math.Max(1,bitmap.Height/256))for(int x=0;x<bitmap.Width;x+=Math.Max(1,bitmap.Width/256)){if(bitmap.GetPixel(x,y).A<2)clear++;else solid++;}if(clear<16||solid<16)throw new InvalidDataException("植物季节图需要真实透明背景和可见植株。");}
                         }
+#endif
                         string path=result.ImagePath;double? width=null,anchor=null;
                         if(plant){var normalized=PlantCutout.Normalize(path,Path.Combine(directory,season+(plan?"-plan":"-elevation")+"-normalized.png"),asset.HeightMeters);path=normalized.Path;if(!plan){width=normalized.Width;anchor=normalized.Anchor;}}
                         token.ThrowIfCancellationRequested();asset=library.AddSeason(asset.Id,asset.Revision,season,plan,path,null,answer.CrownWidthMeters,width,anchor);job.Completed++;

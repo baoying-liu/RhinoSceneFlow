@@ -6,10 +6,11 @@ import numpy as np
 ROOT=Path(__file__).resolve().parents[1]
 parser=argparse.ArgumentParser();parser.add_argument('--keep',action='store_true');parser.add_argument('--images',action='store_true');args=parser.parse_args()
 out=ROOT/'artifacts/boards020'/uuid.uuid4().hex;out.mkdir(parents=True)
-payload=ROOT/'src/RhinoSceneFlow.Plugin/PostProduction';codex=str(Path(os.environ['LOCALAPPDATA'])/'Programs/OpenAI/Codex/bin/codex.exe')
+payload=ROOT/'src/RhinoSceneFlow.Plugin/PostProduction'
+codex=str(Path(os.environ['LOCALAPPDATA'])/'Programs/OpenAI/Codex/bin/codex.exe') if os.name=='nt' else ''
 command=[sys.executable,'-I','-X','utf8',str(payload/'server.py'),'--data',str(out),'--codex',codex]
 env=os.environ.copy();env['SCENEFLOW_POST_TOKEN']='board-fixture-ui-token'
-process=subprocess.Popen(command,env=env,stdout=(out/'stdout.log').open('w'),stderr=(out/'stderr.log').open('w'),creationflags=subprocess.CREATE_NO_WINDOW)
+process=subprocess.Popen(command,env=env,stdout=(out/'stdout.log').open('w'),stderr=(out/'stderr.log').open('w'),creationflags=subprocess.CREATE_NO_WINDOW if os.name=='nt' else 0)
 base=None
 def api(path,body=None,method=None):
  data=json.dumps(body).encode() if body is not None else None

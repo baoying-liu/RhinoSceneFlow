@@ -1,4 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><TargetFramework>net8.0-windows</TargetFramework><OutputType>Exe</OutputType><UseWindowsForms>true</UseWindowsForms><AssemblyName>SceneFlow.TextureWorker</AssemblyName></PropertyGroup>
+  <PropertyGroup>
+    <TargetFramework Condition="'$(SceneFlowMacOS)' != 'true'">net8.0-windows</TargetFramework>
+    <TargetFramework Condition="'$(SceneFlowMacOS)' == 'true'">net8.0</TargetFramework>
+    <UseWindowsForms Condition="'$(SceneFlowMacOS)' != 'true'">true</UseWindowsForms>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>SceneFlow.TextureWorker</AssemblyName>
+  </PropertyGroup>
   <ItemGroup><ProjectReference Include="../RhinoSceneFlow.Core/RhinoSceneFlow.Core.csproj" /></ItemGroup>
 </Project>

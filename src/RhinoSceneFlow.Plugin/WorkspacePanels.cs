@@ -131,7 +131,14 @@ public abstract class WorkspaceHost:Panel,IPanel
         finally{rebinding=false;}
     }
     public object State()=>new{page,document=serial,error,details=Tool switch{MaterialsTool m=>m.GetState(),UvTool u=>u.GetState(),ExportPanel e=>e.GetState(),PlantTool p=>p.State(),PlantsListTool l=>l.State(),PropertiesTool p=>p.State(),PostProductionTool p=>p.State(),SettingsTool s=>s.State(),_=>new{placeholder=true}}};
-    public void PanelShown(uint documentSerialNumber,ShowPanelReason reason){SceneFlowWorkspace.Hosts[page]=this;RefreshDocument();if(Tool is MaterialsTool m)m.Activate();}
+    public void PanelShown(uint documentSerialNumber,ShowPanelReason reason)
+    {
+        SceneFlowWorkspace.Hosts[page]=this;RefreshDocument();
+        if(Tool is MaterialsTool m)m.Activate();
+#if SCENEFLOW_MAC
+        foreach(var scroll in Children.OfType<MacToolScroll>())scroll.QueueFit();
+#endif
+    }
     public void PanelHidden(uint documentSerialNumber,ShowPanelReason reason){}
     public void PanelClosing(uint documentSerialNumber,bool onCloseDocument){}
     internal void Shutdown()
@@ -164,18 +171,59 @@ public sealed class WorkspaceCommand:Rhino.Commands.Command
     protected override Rhino.Commands.Result RunCommand(RhinoDoc doc,Rhino.Commands.RunMode mode){SceneFlowWorkspace.Open();return Rhino.Commands.Result.Success;}
 }
 
+#if SCENEFLOW_MAC
+internal sealed class MacToolScroll:Scrollable
+{
+    private int fittedWidth;
+    private bool fitPending;
+
+    internal MacToolScroll()
+    {
+        LoadComplete+=(_,_)=>QueueFit();
+        SizeChanged+=(_,_)=>QueueFit();
+    }
+
+    internal void QueueFit()
+    {
+        if(fitPending||IsDisposed)return;
+        fitPending=true;
+        Application.Instance.AsyncInvoke(()=>
+        {
+            fitPending=false;
+            if(IsDisposed||Content is not {IsDisposed:false} content)return;
+            // Rhino can resize an inactive tab before AppKit updates its viewport.
+            int width=ClientSize.Width;
+            if(width<=0||width==fittedWidth)return;
+            fittedWidth=width;
+            content.Width=width;
+            UpdateScrollSizes();
+        });
+    }
+}
+#endif
+
 internal static class ToolUi
 {
     // Constrain only the page scroller. Inner text editors and data grids retain
     // their own scrolling; Eto WPF wraps the ScrollViewer in an EtoBorder.
     internal static Scrollable VerticalScroll(Control content,int height=-1)
     {
-        var scroll=new Scrollable{Content=content,ExpandContentWidth=true,ExpandContentHeight=false,Border=BorderType.None};
+#if SCENEFLOW_MAC
+        var scroll=new MacToolScroll();
+#else
+        var scroll=new Scrollable();
+#endif
+        scroll.Content=content;
+        scroll.ExpandContentWidth=true;
+        scroll.ExpandContentHeight=false;
+        scroll.Border=BorderType.None;
         if(height>0)scroll.Height=height;
+#if WINDOWS
         var native=scroll.ControlObject;
         if(native is System.Windows.Controls.Border border)native=border.Child;
         if(native is System.Windows.Controls.ScrollViewer viewer)
             viewer.HorizontalScrollBarVisibility=System.Windows.Controls.ScrollBarVisibility.Disabled;
+#endif
         return scroll;
     }
     internal static TableLayout Row(params Control?[] controls)=>new(){Spacing=new(6,4),Rows={new TableRow(controls.Select(c=>new TableCell(c,c==null)).ToArray())}};
@@ -183,7 +231,32 @@ internal static class ToolUi
     internal static UiLabel Note(string text)=>new(){Text=text,Wrap=WrapMode.Word};
     internal static UiGroupBox Section(string title,Control content)=>new(){Text=title,Content=new Panel{Padding=new(8),Content=content}};
     internal static UiExpander Help(string text)=>new(){Header="使用说明",Content=Note(text),Expanded=false};
+#if SCENEFLOW_MAC
+    internal static Control Pair(Control first,Control second)
+    {
+        const int gap=6;
+        var pair=new StackLayout
+        {
+            Orientation=Orientation.Horizontal,Spacing=gap,
+            HorizontalContentAlignment=HorizontalAlignment.Stretch,
+            VerticalContentAlignment=VerticalAlignment.Center,
+            Items={new StackLayoutItem(first,true),new StackLayoutItem(second,true)}
+        };
+        void FitPair()
+        {
+            if(pair.Width<=0)return;
+            var unconstrained=new SizeF(float.PositiveInfinity,float.PositiveInfinity);
+            float required=2*Math.Max(first.GetPreferredSize(unconstrained).Width,second.GetPreferredSize(unconstrained).Width)+gap;
+            var orientation=pair.Width<required?Orientation.Vertical:Orientation.Horizontal;
+            if(pair.Orientation!=orientation)pair.Orientation=orientation;
+        }
+        pair.SizeChanged+=(_,_)=>FitPair();
+        pair.LoadComplete+=(_,_)=>FitPair();
+        return pair;
+    }
+#else
     internal static TableLayout Pair(Control first,Control second)=>new(){Tag="presentation-pair",Spacing=new(6,4),Rows={new TableRow(new TableCell(first,true),new TableCell(second,true))}};
+#endif
     internal static Guid[] Selection(RhinoDoc doc)=>doc.Objects.GetSelectedObjects(false,false).Select(o=>o.Id).Distinct().ToArray();
     internal static (Guid[]? Objects,Guid[]? Layers) Targets(RhinoDoc doc,bool layers)
     {

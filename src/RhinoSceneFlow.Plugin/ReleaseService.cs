@@ -60,7 +60,7 @@ internal static class ReleaseService
     }
     internal static async Task DownloadAsync()
     {
-        if (InstallationContext.Sandbox || !InstallationContext.Managed) throw new InvalidOperationException("production_only");
+        if (!OperatingSystem.IsWindows() || InstallationContext.Sandbox || !InstallationContext.Managed) throw new InvalidOperationException("production_only");
         if (string.IsNullOrWhiteSpace(InstallationContext.PublisherThumbprint)) throw new InvalidOperationException("signing_not_configured");
         if (!await gate.WaitAsync(0)) return;
         Busy = true;
@@ -99,7 +99,7 @@ internal static class ReleaseService
     }
     internal static async Task InstallAfterExitAsync()
     {
-        if (!InstallationContext.Managed || InstallationContext.Sandbox) throw new InvalidOperationException("production_only");
+        if (!OperatingSystem.IsWindows() || !InstallationContext.Managed || InstallationContext.Sandbox) throw new InvalidOperationException("production_only");
         if (!await gate.WaitAsync(0)) return;
         Busy = true;
         try

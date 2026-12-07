@@ -53,7 +53,8 @@ def editor_read(folder):
     im.thumbnail((1200,1200));im.save(folder/'preview.png')
 
 def font(size):
-    for p in ('C:/Windows/Fonts/msyh.ttc','C:/Windows/Fonts/arial.ttf'):
+    for p in ('C:/Windows/Fonts/msyh.ttc','C:/Windows/Fonts/arial.ttf',
+              '/System/Library/Fonts/Hiragino Sans GB.ttc','/System/Library/Fonts/Supplemental/Arial Unicode.ttf'):
         if Path(p).is_file():return ImageFont.truetype(p,max(10,int(size)))
     return ImageFont.load_default()
 

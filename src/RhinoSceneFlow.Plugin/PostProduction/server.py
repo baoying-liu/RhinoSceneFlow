@@ -7,6 +7,7 @@ import contextlib
 import json
 import os
 import secrets
+import signal
 import socket
 import subprocess
 import sys
@@ -28,7 +29,8 @@ parser.add_argument('--data', required=True)
 parser.add_argument('--codex', default='')
 parser.add_argument('--port', type=int, default=0)
 args = parser.parse_args()
-args.codex = find_codex(args.codex)
+codex_hint = args.codex
+args.codex = find_codex(codex_hint)
 ROOT = Path(args.data).resolve()
 ROOT.mkdir(parents=True, exist_ok=True)
 PROJECTS = ROOT / 'projects'
@@ -108,19 +110,25 @@ def new_job(ident, kind):
 async def run_process(job, command, prompt=None, timeout=600, directory=None):
     flags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
     creation = asyncio.create_task(asyncio.create_subprocess_exec(*command, stdin=asyncio.subprocess.PIPE if prompt else asyncio.subprocess.DEVNULL,
-                    stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE, creationflags=flags, cwd=directory))
+                    stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE, creationflags=flags,
+                    start_new_session=os.name != 'nt', cwd=directory))
     process=None
+    completed=False
     try:
         # Cancellation during process creation still obtains and reaps the owned child.
         process=await asyncio.shield(creation)
         processes[job['id']] = process
         output, error = await asyncio.wait_for(process.communicate(prompt.encode('utf-8') if prompt else None), timeout)
+        completed=True
         if job['status'] == 'cancelled':
             raise asyncio.CancelledError()
         return process.returncode, output.decode('utf-8', errors='replace'), error.decode('utf-8', errors='replace')
     finally:
         if process is None:
             with contextlib.suppress(Exception):process=await creation
+        if process is not None and not completed and os.name!='nt':
+            # A CLI wrapper may exit before a child releases its inherited pipes.
+            with contextlib.suppress(ProcessLookupError):os.killpg(process.pid,signal.SIGKILL)
         if process is not None and process.returncode is None:
             if os.name=='nt':
                 # Only the child created above and its descendants; never Rhino or another Codex session.
@@ -430,7 +438,7 @@ async def shutdown():
 
 
 def refresh_codex():
-    args.codex = find_codex(args.codex)
+    args.codex = find_codex(codex_hint)
     if 'generation' in globals(): generation.api['codex'] = args.codex
     if 'boards' in globals(): boards.api['codex'] = args.codex
     return args.codex
@@ -460,6 +468,12 @@ if __name__ == '__main__':
         try:
             msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
         except OSError:
+            sys.exit(0)
+    else:
+        import fcntl
+        try:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
             sys.exit(0)
     sock = socket.socket()
     sock.bind(('127.0.0.1', args.port))

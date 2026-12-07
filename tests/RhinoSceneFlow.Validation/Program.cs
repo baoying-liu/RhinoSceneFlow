@@ -38,7 +38,7 @@ if(args.FirstOrDefault()=="--uv-file")
 {
     using var r=new BinaryReader(File.OpenRead(args[1]));if(r.ReadUInt32()!=0x31565553u)throw new Exception("Invalid mesh input");
     int nv=r.ReadInt32(),ni=r.ReadInt32();var points=new Vec3[nv];for(int i=0;i<nv;i++)points[i]=new(r.ReadSingle(),r.ReadSingle(),r.ReadSingle());var indices=new int[ni];for(int i=0;i<ni;i++)indices[i]=r.ReadInt32();
-    var result=await XatlasRunner.RunAsync(Path.GetFullPath("artifacts/native-uv-build/Release/SceneFlow.UvWorker.exe"),points,indices);
+    var result=await XatlasRunner.RunAsync(UnwrapValidation.WorkerPath,points,indices);
     string json=System.Text.Json.JsonSerializer.Serialize(new{result.Charts,result.SurfaceArea,result.UvArea,result.StretchMedian,result.Stretch95,result.StretchMax,result.RepairedTriangles,result.RawStretchMax});Console.WriteLine(json);File.WriteAllText(args[2],json);return;
 }
 

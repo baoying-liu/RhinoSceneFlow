@@ -1,5 +1,8 @@
+#if WINDOWS
+using System.Drawing;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
+#endif
 using System.Text.Json;
 using RhinoSceneFlow.Core;
 
@@ -23,30 +26,14 @@ using(lease)
         foreach(var (slot,path) in request.Maps)
         {
             if(!request.Sha256.TryGetValue(slot,out var hash)||RandomImage.Hash(path)!=hash)throw new InvalidDataException("Source image changed: "+slot);
-            using var original=new Bitmap(path);int w=original.Width,h=original.Height;
-            if(w>8192/sampler.Span||h>8192/sampler.Span)throw new InvalidDataException("Random texture exceeds 8192 pixels. Reduce the repeat span; source detail is never silently downsampled.");
-            using var source=new Bitmap(w,h,PixelFormat.Format32bppArgb);using(var g=Graphics.FromImage(source))g.DrawImageUnscaled(original,0,0);
-            var rect=new Rectangle(0,0,w,h);var bits=source.LockBits(rect,ImageLockMode.ReadOnly,PixelFormat.Format32bppArgb);var rgb=new byte[checked(w*h*3)];var row=new byte[w*4];
-            try{for(int y=0;y<h;y++){Marshal.Copy(bits.Scan0+y*bits.Stride,row,0,row.Length);for(int x=0;x<w;x++){if(slot=="baseColor"&&row[x*4+3]!=255)throw new InvalidDataException("Randomization currently requires opaque base color.");for(int c=0;c<3;c++)rgb[(y*w+x)*3+c]=row[x*4+2-c];}}}finally{source.UnlockBits(bits);}
-            var image=new RandomImage(w,h,rgb);int ow=w*sampler.Span,oh=h*sampler.Span;
-            using var output=new Bitmap(ow,oh,PixelFormat.Format24bppRgb);var outputBits=output.LockBits(new Rectangle(0,0,ow,oh),ImageLockMode.WriteOnly,PixelFormat.Format24bppRgb);
-            try
+            var image=ReadTexture(path,slot,sampler.Span);
+            string name=request.Key[..24]+"_"+slot+".png",destination=Path.Combine(staging,name);
+            using(var stream=new FileStream(destination,FileMode.CreateNew,FileAccess.Write,FileShare.None))
             {
-                int completedRows=0,checkpoint=Math.Max(1,oh/20);
-                Parallel.For(0,oh,new ParallelOptions{MaxDegreeOfParallelism=Math.Min(8,Environment.ProcessorCount)},y=>
-                {
-                    var scan=new byte[Math.Abs(outputBits.Stride)];
-                    for(int x=0;x<ow;x++)
-                    {
-                        var c=sampler.Sample(image,(x+.5)/w,1-(y+.5)/h,slot);bool color=slot=="baseColor";
-                        scan[x*3]=RandomImage.Encode(c.B,color);scan[x*3+1]=RandomImage.Encode(c.G,color);scan[x*3+2]=RandomImage.Encode(c.R,color);
-                    }
-                    Marshal.Copy(scan,0,outputBits.Scan0+y*outputBits.Stride,scan.Length);
-                    int count=Interlocked.Increment(ref completedRows);if(count%checkpoint==0||count==oh)Console.WriteLine($"PROGRESS {mapIndex} {count} {oh} {request.Maps.Count}");
-                });
+                WriteTexture(stream,image,sampler,slot,(count,height)=>Console.WriteLine($"PROGRESS {mapIndex} {count} {height} {request.Maps.Count}"));
+                stream.Flush(true);
             }
-            finally{output.UnlockBits(outputBits);}
-            string name=request.Key[..24]+"_"+slot+".png",destination=Path.Combine(staging,name);using(var stream=new FileStream(destination,FileMode.CreateNew,FileAccess.Write,FileShare.None)){output.Save(stream,ImageFormat.Png);stream.Flush(true);}manifest.Maps[slot]=name;manifest.Sha256[slot]=RandomImage.Hash(destination);
+            manifest.Maps[slot]=name;manifest.Sha256[slot]=RandomImage.Hash(destination);
             mapIndex++;Console.WriteLine($"MAP {mapIndex}/{request.Maps.Count}");
         }
         using(var file=new FileStream(Path.Combine(staging,"manifest.json"),FileMode.CreateNew,FileAccess.Write,FileShare.None)){byte[] data=System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(manifest,MaterialLibrary.Json));file.Write(data);file.Flush(true);}
@@ -60,5 +47,95 @@ using(lease)
         // requested cache parent. Never remove a published cache used by Rhino.
         if(!Path.GetFullPath(staging).StartsWith(parent+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("Unexpected cache staging path.");
         if(Directory.Exists(staging))Directory.Delete(staging,true);
+    }
+}
+
+static RandomImage ReadTexture(string path,string slot,int span)
+{
+    const string sizeError="Random texture exceeds 8192 pixels. Reduce the repeat span; source detail is never silently downsampled.";
+    bool requireOpaque=slot=="baseColor";
+#if WINDOWS
+    using var original=new Bitmap(path);int width=original.Width,height=original.Height;
+    if(width>8192/span||height>8192/span)throw new InvalidDataException(sizeError);
+    using var source=new Bitmap(width,height,PixelFormat.Format32bppArgb);
+    using(var graphics=Graphics.FromImage(source))graphics.DrawImageUnscaled(original,0,0);
+    var bits=source.LockBits(new Rectangle(0,0,width,height),ImageLockMode.ReadOnly,PixelFormat.Format32bppArgb);
+    var rgb=new byte[checked(width*height*3)];var row=new byte[width*4];
+    try
+    {
+        for(int y=0;y<height;y++)
+        {
+            Marshal.Copy(bits.Scan0+y*bits.Stride,row,0,row.Length);
+            CopyColor(row,rgb.AsSpan(y*width*3,width*3),requireOpaque,2);
+        }
+    }
+    finally{source.UnlockBits(bits);}
+#else
+    var source=RasterFile.Read(path,8192/span,sizeError);
+    int width=source.Width,height=source.Height;
+    var rgb=new byte[checked(width*height*3)];
+    CopyColor(source.Pixels,rgb,requireOpaque,0);
+#endif
+    return new RandomImage(width,height,rgb);
+}
+
+static void CopyColor(ReadOnlySpan<byte> source,Span<byte> rgb,bool requireOpaque,int redIndex)
+{
+    for(int from=0,to=0;from<source.Length;from+=4,to+=3)
+    {
+        if(requireOpaque&&source[from+3]!=255)throw new InvalidDataException("Randomization currently requires opaque base color.");
+        rgb[to]=source[from+redIndex];
+        rgb[to+1]=source[from+1];
+        rgb[to+2]=source[from+2-redIndex];
+    }
+}
+
+static void WriteTexture(Stream stream,RandomImage image,RandomTextureSampler sampler,string slot,Action<int,int> progress)
+{
+    int width=image.Width*sampler.Span,height=image.Height*sampler.Span;
+    bool color=slot=="baseColor";
+    int completedRows=0,checkpoint=Math.Max(1,height/20);
+    var options=new ParallelOptions{MaxDegreeOfParallelism=Math.Min(8,Environment.ProcessorCount)};
+#if WINDOWS
+    using var output=new Bitmap(width,height,PixelFormat.Format24bppRgb);
+    var bits=output.LockBits(new Rectangle(0,0,width,height),ImageLockMode.WriteOnly,PixelFormat.Format24bppRgb);
+    try
+    {
+        Parallel.For(0,height,options,y=>
+        {
+            var row=new byte[Math.Abs(bits.Stride)];
+            BakeRow(row,y,2);
+            Marshal.Copy(row,0,bits.Scan0+y*bits.Stride,row.Length);
+            ReportRow();
+        });
+    }
+    finally{output.UnlockBits(bits);}
+    output.Save(stream,ImageFormat.Png);
+#else
+    int stride=width*3;
+    var output=new byte[checked(stride*height)];
+    Parallel.For(0,height,options,y=>
+    {
+        BakeRow(output.AsSpan(y*stride,stride),y,0);
+        ReportRow();
+    });
+    RasterFile.WritePng(stream,width,height,output,alpha:false);
+#endif
+
+    void BakeRow(Span<byte> row,int y,int redIndex)
+    {
+        for(int x=0;x<width;x++)
+        {
+            var sample=sampler.Sample(image,(x+.5)/image.Width,1-(y+.5)/image.Height,slot);
+            row[x*3+redIndex]=RandomImage.Encode(sample.R,color);
+            row[x*3+1]=RandomImage.Encode(sample.G,color);
+            row[x*3+2-redIndex]=RandomImage.Encode(sample.B,color);
+        }
+    }
+
+    void ReportRow()
+    {
+        int count=Interlocked.Increment(ref completedRows);
+        if(count%checkpoint==0||count==height)progress(count,height);
     }
 }

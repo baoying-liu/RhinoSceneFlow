@@ -81,9 +81,15 @@ internal sealed class PlantShelf:Scrollable
             if(cache.Count>=64){foreach(var old in cache.Values)old?.Dispose();cache.Clear();}
             try
             {
+#if SCENEFLOW_MAC
+                using var source=new Bitmap(path);
+                double scale=Math.Min(1,160.0/Math.Max(source.Width,source.Height));
+                found=new Bitmap(source,Math.Max(1,(int)(source.Width*scale)),Math.Max(1,(int)(source.Height*scale)),ImageInterpolation.High);
+#else
                 using var source=new System.Drawing.Bitmap(path);double s=Math.Min(1,160.0/Math.Max(source.Width,source.Height));
                 using var image=new System.Drawing.Bitmap(Math.Max(1,(int)(source.Width*s)),Math.Max(1,(int)(source.Height*s)),System.Drawing.Imaging.PixelFormat.Format32bppArgb);
                 using(var g=System.Drawing.Graphics.FromImage(image)){g.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;g.DrawImage(source,0,0,image.Width,image.Height);}found=Ui.Bitmap(image);
+#endif
             }
             catch(Exception ex) when(ex is IOException or ArgumentException or System.Runtime.InteropServices.ExternalException){found=null;}
             cache[path]=found;return found;

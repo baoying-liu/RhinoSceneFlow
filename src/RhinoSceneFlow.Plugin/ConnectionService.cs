@@ -27,6 +27,7 @@ internal static class ConnectionService
     }
     private static bool WebViewInstalled()
     {
+#if WINDOWS
         // Rhino may preload a different WebView2 SDK. Optional environment detection must
         // not bind to an SDK method signature (or mistake Edge Beta for production Runtime).
         const string key = @"Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}";
@@ -42,6 +43,9 @@ internal static class ConnectionService
             catch (Exception e) when (e is UnauthorizedAccessException or System.Security.SecurityException or IOException) { }
         }
         return false;
+#else
+        return OperatingSystem.IsMacOS();
+#endif
     }
     internal static async Task CheckAsync()
     {

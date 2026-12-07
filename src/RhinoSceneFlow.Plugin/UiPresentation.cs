@@ -93,6 +93,9 @@ internal sealed class UiCaption
             }
             if((read()??"")!=text)write(text);
             if(control is Button button&&Loaded)InterfacePresentation.NormalizeIconVisual(button);
+#if SCENEFLOW_MAC
+            if(control is UiButton macButton)macButton.FitCaption();
+#endif
         }
         finally{Rendering=false;}
     }
@@ -100,6 +103,9 @@ internal sealed class UiCaption
 
 internal class UiLabel:Label
 {
+#if SCENEFLOW_MAC
+    internal UiLabel()=>Wrap=WrapMode.Word;
+#endif
     private UiCaption? caption;
     private UiCaption Caption=>caption??=new(this,()=>base.Text,v=>base.Text=v,readHint:()=>base.ToolTip,writeHint:v=>base.ToolTip=v);
     public override string Text{get=>base.Text;set=>Caption.Set(value);}
@@ -109,6 +115,33 @@ internal class UiLabel:Label
 }
 internal class UiButton:Button
 {
+#if SCENEFLOW_MAC
+    private Size? originalMinimum;
+
+    internal UiButton()
+    {
+        LoadComplete+=(_,_)=>{originalMinimum??=MinimumSize;FitCaption();};
+        SizeChanged+=(_,_)=>FitCaption();
+    }
+
+    internal void FitCaption()
+    {
+        if(originalMinimum is not Size minimum||Width<=0||!Visible||IsDisposed)return;
+        if(!string.IsNullOrEmpty(base.Text))
+        {
+            var natural=GetPreferredSize(SizeF.PositiveInfinity);
+            if(natural.Width>Width)
+            {
+                // AppKit wraps the caption when the button has room for more lines.
+                using var captionText=new FormattedText{Font=Font,Text=base.Text,Wrap=FormattedTextWrapMode.Word};
+                var single=captionText.Measure();
+                captionText.MaximumWidth=Math.Max(1,Width-Math.Max(0,natural.Width-single.Width));
+                minimum.Height=Math.Max(minimum.Height,(int)Math.Ceiling(captionText.Measure().Height)+14);
+            }
+        }
+        if(MinimumSize!=minimum)MinimumSize=minimum;
+    }
+#endif
     private UiCaption? caption;
     private UiCaption Caption=>caption??=new(this,()=>base.Text,v=>base.Text=v,readHint:()=>base.ToolTip,writeHint:v=>base.ToolTip=v);
     public override string Text{get=>base.Text;set=>Caption.Set(value);}

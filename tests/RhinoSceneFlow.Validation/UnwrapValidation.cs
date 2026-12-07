@@ -4,9 +4,13 @@ using System.Diagnostics;
 
 internal static class UnwrapValidation
 {
+    internal static string WorkerPath => Path.GetFullPath(
+        Environment.GetEnvironmentVariable("SCENEFLOW_TEST_UV_WORKER")
+        ?? "artifacts/native-uv-build/Release/SceneFlow.UvWorker.exe");
+
     internal static async Task Run(string output)
     {
-        string worker=Path.GetFullPath("artifacts/native-uv-build/Release/SceneFlow.UvWorker.exe");
+        string worker=WorkerPath;
         if(!File.Exists(worker))throw new FileNotFoundException("Build the native UV worker before validation.");
         var quad=await XatlasRunner.RunAsync(worker,[new(0,0,0),new(2,0,0),new(2,1,0),new(0,1,0)],[0,1,2,0,2,3]);
         if(Math.Abs(quad.SurfaceArea-2)>1e-6||Math.Abs(quad.UvArea-2)>1e-6||quad.StretchMax>1.001)throw new Exception("Planar metric unwrap failed.");

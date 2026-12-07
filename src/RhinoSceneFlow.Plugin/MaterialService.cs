@@ -65,7 +65,11 @@ public static partial class MaterialService
     {
         foreach(var file in files.Values)
         {
+#if SCENEFLOW_MAC
+            var image=RasterFile.Read(file,8192,"贴图每边需为 2–8192 像素。");
+#else
             using var image=Image.FromFile(file);
+#endif
             if(image.Width<2||image.Height<2||image.Width>8192||image.Height>8192||(long)image.Width*image.Height>67_108_864)throw new ArgumentException("贴图每边需为 2–8192 像素。");
         }
     }
@@ -278,9 +282,25 @@ public static partial class MaterialService
     public static string CheckerPath()
     {
         string path=Path.Combine(Library.Root,"checker.png");if(File.Exists(path))return path;Directory.CreateDirectory(Library.Root);
+#if SCENEFLOW_MAC
+        using var bitmap=new Eto.Drawing.Bitmap(512,512,Eto.Drawing.PixelFormat.Format32bppRgba);
+        using(var graphics=new Eto.Drawing.Graphics(bitmap))
+        {
+            graphics.Clear(Eto.Drawing.Colors.White);
+            var dark=Eto.Drawing.Color.FromArgb(45,45,45);
+            graphics.FillRectangle(dark,0,0,256,256);
+            graphics.FillRectangle(dark,256,256,256,256);
+            using var font=new Eto.Drawing.Font("Arial",18);
+            graphics.DrawText(font,Eto.Drawing.Colors.Red,8,8,"U 0..1 / V 0..1");
+            using var line=new Eto.Drawing.Pen(Eto.Drawing.Colors.Red);
+            graphics.DrawLine(line,8,45,225,45);
+        }
+        bitmap.Save(path,Eto.Drawing.ImageFormat.Png);return path;
+#else
         using var b=new Bitmap(512,512);using var g=Graphics.FromImage(b);g.Clear(Color.White);
         using var dark=new SolidBrush(Color.FromArgb(45,45,45));g.FillRectangle(dark,0,0,256,256);g.FillRectangle(dark,256,256,256,256);
         using var font=new System.Drawing.Font("Arial",18);g.DrawString("U 0..1 / V 0..1",font,Brushes.Red,8,8);g.DrawLine(Pens.Red,8,45,225,45);b.Save(path,System.Drawing.Imaging.ImageFormat.Png);return path;
+#endif
     }
     private static double[] Bounds(RhinoObject obj){var b=obj.Geometry.GetBoundingBox(true);return [b.Min.X,b.Min.Y,b.Min.Z,b.Max.X,b.Max.Y,b.Max.Z];}
     private static double[] ToArray(Transform t)=>Enumerable.Range(0,16).Select(i=>t[i/4,i%4]).ToArray();

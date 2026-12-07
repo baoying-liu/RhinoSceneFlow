@@ -1,9 +1,14 @@
 """Independent image decode of the real texture worker, with source and result fixtures."""
+from argparse import ArgumentParser
 from pathlib import Path
 from PIL import Image,ImageDraw
 import numpy as np,json,hashlib,subprocess
-root=Path(__file__).resolve().parents[1];folder=root/'artifacts/random-worker';folder.mkdir(exist_ok=True)
-worker=root/'src/RhinoSceneFlow.TextureWorker/bin/Release/net8.0-windows/SceneFlow.TextureWorker.exe'
+root=Path(__file__).resolve().parents[1]
+parser=ArgumentParser(description=__doc__)
+parser.add_argument('--worker',type=Path,default=root/'src/RhinoSceneFlow.TextureWorker/bin/Release/net8.0-windows/SceneFlow.TextureWorker.exe')
+parser.add_argument('--output',type=Path,default=root/'artifacts/random-worker')
+options=parser.parse_args()
+worker=options.worker.resolve();folder=options.output.resolve();folder.mkdir(parents=True,exist_ok=True)
 rng=np.random.default_rng(31);pixels=np.clip(rng.normal(145,18,(128,128,3)),0,255).astype('uint8');natural=Image.fromarray(pixels)
 d=ImageDraw.Draw(natural);d.ellipse((10,15,35,40),fill=(80,85,65));d.ellipse((77,83,94,100),fill=(180,165,120));natural.save(folder/'natural.png')
 brick=Image.new('RGB',(128,128),(190,90,55));d=ImageDraw.Draw(brick)

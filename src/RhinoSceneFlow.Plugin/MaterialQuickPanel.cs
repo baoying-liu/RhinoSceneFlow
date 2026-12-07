@@ -144,9 +144,22 @@ public sealed class MaterialQuickPanel : Form
     public void SelectAsset(Guid id)
     {
         var a=MaterialService.Library.Get(id);selected=id;selectedVersion=MaterialLibrary.Clone(a);selecting=true;assets.SelectedKey=id.ToString();selecting=false;width.Value=a.WidthMeters*1000;height.Value=a.HeightMeters*1000;
+#if SCENEFLOW_MAC
+        using var source=new Bitmap(MaterialService.Library.MapPath(a,"baseColor"));
+        var bitmap=new Bitmap(500,260,PixelFormat.Format32bppRgba);
+        using(var graphics=new Graphics(bitmap))
+        {
+            graphics.Clear(Colors.WhiteSmoke);
+            float scale=Math.Min(500f/source.Width,260f/source.Height);
+            float w=source.Width*scale,h=source.Height*scale;
+            graphics.DrawImage(source,new RectangleF((500-w)/2,(260-h)/2,w,h));
+        }
+        var old=image.Image;image.Image=bitmap;old?.Dispose();
+#else
         using var src=new System.Drawing.Bitmap(MaterialService.Library.MapPath(a,"baseColor"));using var bitmap=new System.Drawing.Bitmap(500,260);using var g=System.Drawing.Graphics.FromImage(bitmap);g.Clear(System.Drawing.Color.WhiteSmoke);
         double ratio=Math.Min(500.0/src.Width,260.0/src.Height);int w=(int)(src.Width*ratio),h=(int)(src.Height*ratio);g.DrawImage(src,(500-w)/2,(260-h)/2,w,h);
         var old=image.Image;image.Image=Ui.Bitmap(bitmap);old?.Dispose();
+#endif
     }
     private void AddReferences()=>Guard(()=>{if(Busy)return;using var d=new OpenFileDialog{MultiSelect=true};d.Filters.Add(new FileFilter("参考图片",".png",".jpg",".jpeg"));if(d.ShowDialog(this)==DialogResult.Ok){if(references.Count+d.Filenames.Count()>8)throw new ArgumentException("最多 8 张参考图片。");references.AddRange(d.Filenames);RefreshReferences();}});
     private void RefreshReferences()=>referenceLabel.Text=references.Count==0?"未添加参考图片":string.Join(" · ",references.Select(Path.GetFileName));

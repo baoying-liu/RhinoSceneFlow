@@ -5,7 +5,9 @@ using System.Text.Json;
 using Eto.Forms;
 using Rhino;
 using RhinoSceneFlow.Core;
+#if WINDOWS
 using Microsoft.Web.WebView2.Core;
+#endif
 
 namespace RhinoSceneFlow.Plugin;
 
@@ -116,17 +118,21 @@ internal sealed class MaterialChatHost : IDisposable
     private Guid? active;
     private readonly string data;
     internal string Url{get;private set;}="";
+    internal string BrowserUrl{get;private set;}="";
     internal string State{get;private set;}="尚未启动";
+    internal bool Running=>!disposed&&process is {} child&&!child.HasExited;
     internal MaterialChatHost(uint doc,Func<(double,double)> size,Action<Guid> onStarted,Func<bool>? reuse=null)
     {
         document=doc;this.size=size;this.onStarted=onStarted;this.reuse=reuse??(()=>true);
-        data=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"RhinoSceneFlow","chatkit-data","sessions",session,"doc-"+doc,Guid.NewGuid().ToString("N"));Directory.CreateDirectory(data);
+        data=Path.Combine(InstallationContext.ProductData,"chatkit-data","sessions",session,"doc-"+doc,Guid.NewGuid().ToString("N"));Directory.CreateDirectory(data);
     }
     internal async Task StartAsync()
     {
         if(disposed)throw new OperationCanceledException();
         string python=InstallationContext.Python;
-        if(!File.Exists(python))throw new InvalidOperationException("请先运行 scripts/Setup-ChatKit.ps1 安装本机 ChatKit 运行环境。");
+        if(!File.Exists(python))throw new InvalidOperationException(OperatingSystem.IsMacOS()
+            ? "请先运行 macOS/setup-python.sh 安装本机 ChatKit 运行环境。"
+            : "请先运行 scripts/Setup-ChatKit.ps1 安装本机 ChatKit 运行环境。");
         var listener=new TcpListener(IPAddress.Loopback,0);listener.Start();int port=((IPEndPoint)listener.LocalEndpoint).Port;listener.Stop();
         string token=Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
         var info=new ProcessStartInfo(python){UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,StandardOutputEncoding=System.Text.Encoding.UTF8,StandardInputEncoding=new System.Text.UTF8Encoding(false)};
@@ -139,7 +145,18 @@ internal sealed class MaterialChatHost : IDisposable
         for(int i=0;i<100;i++)
         {
             if(disposed)throw new OperationCanceledException();if(process.HasExited)throw new InvalidOperationException("ChatKit 后端启动失败，请查看 chatkit-data/server.log。");
-            try{using var response=await http.GetAsync($"http://127.0.0.1:{port}/health");if(response.IsSuccessStatusCode){Url=$"http://127.0.0.1:{port}/?token={token}";State="ready";return;}}catch(System.Net.Http.HttpRequestException){}catch(TaskCanceledException){}
+            try
+            {
+                using var response=await http.GetAsync($"http://127.0.0.1:{port}/health");
+                if(response.IsSuccessStatusCode)
+                {
+                    if(disposed)throw new OperationCanceledException();
+                    Url=$"http://127.0.0.1:{port}/?token={token}";
+                    BrowserUrl=$"http://127.0.0.1:{port}/browser#token={token}";
+                    State="ready";return;
+                }
+            }
+            catch(System.Net.Http.HttpRequestException){}catch(TaskCanceledException){}
             await Task.Delay(100);
         }throw new TimeoutException("ChatKit 后端启动超时。");
     }
@@ -189,6 +206,7 @@ internal sealed class MaterialChatHost : IDisposable
     }
 }
 
+#if WINDOWS
 internal sealed class MaterialChatView : Panel,IDisposable
 {
     internal readonly Microsoft.Web.WebView2.Wpf.WebView2 Browser=new();
@@ -306,3 +324,4 @@ internal sealed class MaterialChatView : Panel,IDisposable
         base.Dispose(disposing);
     }
 }
+#endif

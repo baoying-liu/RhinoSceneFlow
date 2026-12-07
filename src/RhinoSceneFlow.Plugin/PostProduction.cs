@@ -86,7 +86,7 @@ public static class PostProduction
                     job.Project=result.RootElement.GetProperty("project").GetString();job.ImportJob=result.RootElement.GetProperty("job").GetString();
                 }
                 job.Url=url+"/#token="+Uri.EscapeDataString(service.Token)+(job.Project!=null?"&project="+job.Project:"");
-                if(browser)Process.Start(new ProcessStartInfo(job.Url){UseShellExecute=true});
+                if(browser)await InstallationContext.OpenBrowserAsync(job.Url);
                 job.Stage=path==null?"工作台已启动":"PSD 已提交，工作台正在解析图层";job.Status="completed";
             }
             catch(Exception e){job.Error=e.Message;job.Stage=e.Message;job.Status="failed";}
@@ -116,7 +116,9 @@ public static class PostProduction
         {
             if(await ExistingAsync() is {} existing)return existing;
             string python=InstallationContext.Python;
-            if(!File.Exists(python))throw new InvalidOperationException("请先运行 scripts/Setup-PostProduction.ps1 安装后期运行环境。");
+            if(!File.Exists(python))throw new InvalidOperationException(OperatingSystem.IsMacOS()
+                ? "请先运行 macOS/setup-python.sh 安装后期运行环境。"
+                : "请先运行 scripts/Setup-PostProduction.ps1 安装后期运行环境。");
             string script=Path.Combine(Path.GetDirectoryName(typeof(PostProduction).Assembly.Location)!,"PostProduction","server.py");
             Directory.CreateDirectory(root);var info=new ProcessStartInfo(python){UseShellExecute=false,CreateNoWindow=true,WindowStyle=ProcessWindowStyle.Hidden};
             foreach(string arg in new[]{"-I","-X","utf8",script,"--data",root})info.ArgumentList.Add(arg);
@@ -126,7 +128,9 @@ public static class PostProduction
             for(int i=0;i<120;i++)
             {
                 if(await ExistingAsync() is {} ready)return ready;
-                if(child.HasExited&&child.ExitCode!=0)throw new InvalidOperationException("后期服务启动失败，请运行 scripts/Setup-PostProduction.ps1 检查依赖。");
+                if(child.HasExited&&child.ExitCode!=0)throw new InvalidOperationException(OperatingSystem.IsMacOS()
+                    ? "后期服务启动失败，请运行 macOS/setup-python.sh 检查依赖。"
+                    : "后期服务启动失败，请运行 scripts/Setup-PostProduction.ps1 检查依赖。");
                 await Task.Delay(150);
             }
             throw new TimeoutException("后期服务启动超时，请检查运行环境后重试。");

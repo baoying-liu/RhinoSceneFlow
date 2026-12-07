@@ -1,0 +1,13 @@
+SceneFlow includes these managed image codecs in its macOS build:
+
+StbImageSharp 2.30.16, by the StbImageSharp team
+https://github.com/StbSharp/StbImageSharp/tree/125af70cb557033f2c46aec8e82eaaf72ac49817
+Upstream offers the Unlicense or MIT. SceneFlow uses the public-domain option.
+
+StbImageWriteSharp 1.16.7, by the StbImageWriteSharp team
+https://github.com/StbSharp/StbImageWriteSharp/tree/276e0a0e389f8bcc79aa6fb4446ff825d0fdb2b4
+Upstream identifies the license as Public Domain.
+
+These are C# ports of stb_image.h and stb_image_write.h. The original stb
+license and attribution are reproduced in stb-LICENSE.txt.
+https://github.com/nothings/stb/tree/6b5799bae8a1fe3792691ef4b72ae26434c3e799

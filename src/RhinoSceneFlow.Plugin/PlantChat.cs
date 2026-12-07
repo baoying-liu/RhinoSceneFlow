@@ -24,6 +24,28 @@ internal static class PlantChat
             {
                 cancel.ThrowIfCancellationRequested();library.Verify(candidate);string path=Path.Combine(search,"asset_"+candidate.Id.ToString("N")+".png");
                 var sheet=MaterialLibrary.Clone(candidate);sheet.Seasonal.FollowSeason=true;
+#if SCENEFLOW_MAC
+                Eto.Forms.Application.Instance.Invoke(()=>
+                {
+                    using var thumbnail=new Eto.Drawing.Bitmap(640,360,Eto.Drawing.PixelFormat.Format32bppRgba);
+                    using(var graphics=new Eto.Drawing.Graphics(thumbnail))
+                    {
+                        graphics.Clear(Eto.Drawing.Colors.White);
+                        using var font=new Eto.Drawing.Font("Arial",9);
+                        for(int row=0;row<2;row++)for(int col=0;col<4;col++)
+                        {
+                            string season=Seasons.All[col];bool plan=row==1;bool exists=Seasons.Has(sheet,season,plan);
+                            string label=season+(plan?" plan":" elevation")+(exists?"":" (missing)");
+                            graphics.DrawText(font,Eto.Drawing.Colors.Black,col*160,row*180,label);
+                            if(!exists&&plan)continue;
+                            using var source=new Eto.Drawing.Bitmap(library.MapPath(sheet,Seasons.Slot(sheet,season,plan)));
+                            float scale=Math.Min(150f/source.Width,155f/source.Height),w=source.Width*scale,h=source.Height*scale;
+                            graphics.DrawImage(source,new Eto.Drawing.RectangleF(col*160+(160-w)/2,row*180+20+(155-h)/2,w,h));
+                        }
+                    }
+                    thumbnail.Save(path,Eto.Drawing.ImageFormat.Png);
+                });
+#else
                 using var thumbnail=new System.Drawing.Bitmap(640,360,System.Drawing.Imaging.PixelFormat.Format32bppArgb);
                 using(var graphics=System.Drawing.Graphics.FromImage(thumbnail))
                 {
@@ -37,6 +59,7 @@ internal static class PlantChat
                     }
                 }
                 using(var file=File.Create(path))thumbnail.Save(file,System.Drawing.Imaging.ImageFormat.Png);
+#endif
                 association.Add(new{imageNumber=references.Count+1,candidate.Id,file=Path.GetFileName(path)});references.Add(path);
             }
             var found=candidates.Length>0?await CodexPlantAgent.RunAsync(search,"search",identity+"\n"+conversation+"\nACTUAL CANDIDATE THUMBNAILS (1-based attachment numbers): "+JsonSerializer.Serialize(association),candidates,references.ToArray(),cancel):new PlantAiAnswer();

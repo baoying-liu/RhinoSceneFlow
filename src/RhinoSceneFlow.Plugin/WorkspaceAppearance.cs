@@ -46,6 +46,7 @@ internal static class WorkspaceAppearance
         ["AI 素材对话"]="AI assets",["材质库"]="Material library",["植物库与种植"]="Planting",["组合参数"]="Group settings",["应用材质"]="Apply material",["应用选中材质"]="Apply selected material",["页面大小"]="Output size",["PSD 图层"]="PSD layers",["季节"]="Season",["季节版本"]="Seasonal variants",["跟随季节变化"]="Follow scene season",["跟随预览导出"]="Export preview season",["预览季节"]="Preview season",["预览"]="Preview",["细节调整"]="View adjustments",["导出此视图"]="Export this view",["输出文件夹"]="Output folder",["复制"]="Copy",["粘贴"]="Paste",["复制设置"]="Copy settings",["粘贴设置"]="Paste settings",["展开所有图层"]="Expand layers",["折叠所有图层"]="Collapse layers",["展开所有"]="Expand all",["折叠所有"]="Collapse all",["＋ 添加图层"]="+ Add layer",["导出勾选视图 · PSD"]="Export selected views · PSD",["取消导出"]="Cancel export",["导出日志"]="Export log",["生成／补齐四季"]="Generate missing seasons",["补齐夏季立面／平面"]="Complete summer elevation / plan",["取消季节任务"]="Cancel seasonal job",["优先查找已有素材"]="Find existing assets first",["浏览材质库"]="Material library",["浏览植物库"]="Plant library",["在 AI 对话中生成植物"]="Generate plants in AI chat",["刷新植物库"]="Refresh plant library",["加入组合 ↓"]="Add to palette",["放置植物"]="Place plants",["连续点种 · Esc 结束"]="Place continuously · Esc to finish",["在曲面上生成 / 重新关联"]="Scatter on surface / Rebind",["随机去重复"]="Random variation",["铺贴与外观设置"]="Mapping and appearance",["取消当前任务"]="Cancel task",["打开全局植物显示设置"]="Global plant display settings",["使用说明"]="Help"
     };
     internal static string Text(string value)=>NativeText.Translate(value,PluginPreferences.Load().ResolvedLanguage);
+#if WINDOWS
     private static void WrapCaption(object? caption)
     {
         if(caption==null)return;
@@ -54,6 +55,7 @@ internal static class WorkspaceAppearance
         if(caption is System.Windows.Controls.Panel panel)foreach(var child in panel.Children)WrapCaption(child);
         else if(caption is System.Windows.Controls.ContentControl content)WrapCaption(content.Content);
     }
+#endif
     internal static void Apply(Container root)
     {
         var p=PluginPreferences.Load();var bg=Rhino.ApplicationSettings.AppearanceSettings.GetPaintColor(Rhino.ApplicationSettings.PaintColor.PanelBackground);var fg=Rhino.ApplicationSettings.AppearanceSettings.GetPaintColor(Rhino.ApplicationSettings.PaintColor.TextEnabled);
@@ -64,17 +66,21 @@ internal static class WorkspaceAppearance
             if(c.IsDisposed||c is ImageView or PixelLayout)continue;
             // EtoAccessLabel exposes wrapping publicly, but Eto Button/CheckBox
             // do not. Keep their handler-owned caption and mnemonic behavior.
+#if WINDOWS
             if(c is Button or CheckBox && c.ControlObject is System.Windows.Controls.ContentControl native && native.Content is {} caption)
             {
                 var wrapping=caption.GetType().GetProperty("TextWrapping");
                 if(wrapping?.CanWrite==true&&wrapping.PropertyType==typeof(System.Windows.TextWrapping))
                     wrapping.SetValue(caption,System.Windows.TextWrapping.Wrap);
             }
+#endif
 
             if(c is Panel or Layout or Scrollable or GroupBox&&c.BackgroundColor!=background)c.BackgroundColor=background;
             var color=c.GetType().GetProperty("TextColor");if(color?.CanWrite==true&&color.PropertyType==typeof(Color)&&!foreground.Equals(color.GetValue(c)))color.SetValue(c,foreground);
             if(c is SeasonalAssetPanel seasonal)seasonal.RefreshLanguage(p.ResolvedLanguage);
+#if WINDOWS
             if(c is Button button){WrapCaption((button.ControlObject as System.Windows.Controls.ContentControl)?.Content);InterfacePresentation.NormalizeIconVisual(button);}
+#endif
 
         }
         foreach(var c in root.Children)InterfacePresentation.Layout(c,p);

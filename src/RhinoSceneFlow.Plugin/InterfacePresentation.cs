@@ -11,14 +11,20 @@ internal static class InterfacePresentation
     private sealed class State(Control control)
     {
         internal readonly int Width=PreferredWidth(control);
+#if WINDOWS
         internal readonly System.Windows.HorizontalAlignment Alignment=(control.ControlObject as System.Windows.FrameworkElement)?.HorizontalAlignment??System.Windows.HorizontalAlignment.Stretch;
+#endif
         internal Image? OriginalImage=(control as Button)?.Image, AppliedImage;
     }
     // Eto Width reads measured size (zero for an unarranged/collapsed control),
     // not its requested width. Preserve the WPF preferred width instead.
+#if WINDOWS
     private static int PreferredWidth(Control control)=>control.ControlObject is System.Windows.FrameworkElement n&&double.IsFinite(n.Width)?(int)Math.Round(n.Width):-1;
+#else
+    private static int PreferredWidth(Control control)=>-1;
+#endif
     private static readonly ConditionalWeakTable<Control,State> states=new();
-    private static readonly Dictionary<string,Bitmap> images=new();
+    private static readonly Dictionary<string,Image> images=new();
     private static readonly (string Pattern,string Icon)[] actions=[
         (@"^(⚙|设置|界面与名称|Settings|Global.*settings|打开全局)","settings"),
         (@"^(⋯|更多|More)","ellipsis"),
@@ -30,11 +36,11 @@ internal static class InterfacePresentation
         (@"^(↑|上移|Move up)$","chevron-up"),(@"^(↓|下移|Move down)$","chevron-down"),
         (@"^(展开|Expand)","chevron-down"),(@"^(折叠|Collapse)","chevron-up"),
         (@"^(导出|前往 PSD|Export|下载|Download|发送所选 PSD|Send selected PSD)","file-output"),
+        (@"^(浏览材质库|材质库|Material library|Materials.*Library)","swatch-book"),
+        (@"^(浏览植物库|植物库|Plant library|Plants.*Library|放置|连续点种|Place|Scatter|在曲面上)","trees"),
         (@"^(导入|Import|从本机选择|选择其他|选择文件|浏览|Browse|Choose|Select.*file)","folder-open"),
         (@"^(搜索|查找|Search|Find)","search"),
         (@"^(加入|添加|新建|创建|[＋+]|Add|New|Create)","plus"),
-        (@"^(材质库|Material library|Materials.*Library)","swatch-book"),
-        (@"^(植物库|Plant library|Plants.*Library|放置|连续点种|Place|Scatter|在曲面上)","trees"),
         (@"^(Plants List|组合管理|Group settings)","list-tree"),
         (@"^(准备.*UV|更新.*UV|打开 UV|真实尺寸 UV|UV|Physical)","grid-3x3"),
         (@"^(AI.*素材|AI.*Assets|在 AI|Generate.*chat)","message-square-more"),
@@ -96,6 +102,7 @@ internal static class InterfacePresentation
     }
     internal static void NormalizeIconVisual(Button button)
     {
+#if WINDOWS
         void Walk(object? visual)
         {
             if(visual is System.Windows.Controls.Image image)
@@ -112,12 +119,24 @@ internal static class InterfacePresentation
             else if(visual is System.Windows.Controls.Decorator border)Walk(border.Child);
         }
         Walk(button.ControlObject);
+#endif
     }
-    private static Bitmap? Image(string name,bool dark)
+    private static Image? Image(string name,bool dark)
     {
-        string key=name+(dark?"-dark-32":"-light-32");if(images.TryGetValue(key,out var cached))return cached;
-        using var stream=typeof(InterfacePresentation).Assembly.GetManifestResourceStream("RhinoSceneFlow.Plugin.Resources.InterfaceIcons."+key+".png");
-        if(stream==null)return null;return images[key]=new Bitmap(stream);
+        string key=name+(dark?"-dark":"-light");
+        if(images.TryGetValue(key,out var cached))return cached;
+        const string prefix="RhinoSceneFlow.Plugin.Resources.InterfaceIcons.";
+        var assembly=typeof(InterfacePresentation).Assembly;
+        using var retina=assembly.GetManifestResourceStream(prefix+key+"-32.png");
+        if(retina==null)return null;
+#if SCENEFLOW_MAC
+        // AppKit sizes the button from the image's logical dimensions.
+        using var standard=assembly.GetManifestResourceStream(prefix+key+"-16.png");
+        var large=new IconFrame(2,new Bitmap(retina));
+        return images[key]=standard==null?new Icon(large):new Icon(new IconFrame(1,new Bitmap(standard)),large);
+#else
+        return images[key]=new Bitmap(retina);
+#endif
     }
     internal static string Caption(Control c,string full,PluginPreferences p,Color foreground,string? hintSource=null)
     {
@@ -149,11 +168,13 @@ internal static class InterfacePresentation
             else if(p.TextMode=="none")label=p.EssentialTextMode=="full"?full:Short(full);
             // Existing compact symbol actions stay single glyphs when icons
             // are enabled, and gain actual localized words when icons are off.
+#if WINDOWS
             if(button.ControlObject is System.Windows.FrameworkElement native)
             {
                 native.HorizontalAlignment=onlyIcon?System.Windows.HorizontalAlignment.Left:state.Alignment;
                 System.Windows.Automation.AutomationProperties.SetName(native,full);
             }
+#endif
             int width=onlyIcon?28:state.Width;
             if(!onlyIcon&&width>0&&(label.Length>3||(image!=null&&label.Length>0)))width=-1;
             if(PreferredWidth(button)!=width)button.Width=width;

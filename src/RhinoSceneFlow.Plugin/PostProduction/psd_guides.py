@@ -100,7 +100,8 @@ def prepare(folder, source, rows):
     if not images:return []
     columns=min(2,len(images));height=math.ceil(len(images)/columns)*768
     sheet=Image.new('RGB',(columns*768,height),'#edf1ec');draw=ImageDraw.Draw(sheet)
-    path=Path('C:/Windows/Fonts/arial.ttf');font=ImageFont.truetype(str(path),24) if path.is_file() else ImageFont.load_default()
+    paths=(Path('C:/Windows/Fonts/arial.ttf'),Path('/System/Library/Fonts/Supplemental/Arial.ttf'))
+    font=next((ImageFont.truetype(str(path),24) for path in paths if path.is_file()),None) or ImageFont.load_default()
     for i,(image,item) in enumerate(zip(images,manifest)):
         x=i%columns*768;y=i//columns*768
         draw.text((x+24,y+18),str(i+1)+' - '+item['title'],font=font,fill='#203226')

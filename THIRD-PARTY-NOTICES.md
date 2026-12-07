@@ -11,6 +11,7 @@ public availability of this repository does not change those terms.
 | geometry3Sharp | `third-party/geometry3Sharp-LICENSE.txt` (Boost Software License) |
 | xatlas | `third-party/xatlas/LICENSE` (MIT); worker source in this repository |
 | FastNoiseLite | `third-party/FastNoiseLite/LICENSE` (MIT) |
+| StbImageSharp 2.30.16 and StbImageWriteSharp 1.16.7 (macOS) | Managed ports of stb image codecs under permissive terms. See `third-party/StbSharp/` for pinned source links, licensing and the upstream stb notices. |
 | Lucide / Feather-derived icons | `src/RhinoSceneFlow.Plugin/Resources/InterfaceIcons/LICENSE.txt` |
 | React, Konva and browser dependencies | `src/RhinoSceneFlow.Plugin/PostProduction/board-LICENSES.txt`; pinned `web/postproduction/package-lock.json` |
 | PhotoCraft v0.21.0 | `src/RhinoSceneFlow.Plugin/PostProduction/vendor/photocraft/`: original `LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE`, `ATTRIBUTION.md`, individual `licenses/`, and `SCENEFLOW-SOURCE.json` provenance |

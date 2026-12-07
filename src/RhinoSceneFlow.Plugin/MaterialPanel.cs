@@ -139,11 +139,26 @@ public sealed class MaterialPanel : Form
     private void RefreshImage()
     {
         string path=maps["baseColor"].Text;var old=image.Image;image.Image=null;old?.Dispose();if(!File.Exists(path))return;
+#if SCENEFLOW_MAC
+        using var source=new Bitmap(path);
+        var preview=new Bitmap(PreviewWidth,PreviewHeight,PixelFormat.Format32bppRgba);
+        using(var graphics=new Graphics(preview))
+        {
+            graphics.Clear(Color.FromArgb(235,235,235));
+            int n=repeat.Checked==true?3:1;
+            double ratio=width.Value/height.Value;
+            int tw=Math.Max(1,(int)Math.Min((double)PreviewWidth/n,(double)PreviewHeight/n*ratio)),th=Math.Max(1,(int)(tw/ratio));
+            int ox=(PreviewWidth-tw*n)/2,oy=(PreviewHeight-th*n)/2;
+            for(int y=0;y<n;y++)for(int x=0;x<n;x++)graphics.DrawImage(source,new RectangleF(ox+x*tw,oy+y*th,tw,th));
+        }
+        image.Image=preview;UpdateSizeLabel();
+#else
         using var source=new System.Drawing.Bitmap(path);using var preview=new System.Drawing.Bitmap(PreviewWidth,PreviewHeight);using var g=System.Drawing.Graphics.FromImage(preview);g.Clear(System.Drawing.Color.FromArgb(235,235,235));
         int n=repeat.Checked==true?3:1;double ratio=width.Value/height.Value;int tw=Math.Max(1,(int)Math.Min((double)PreviewWidth/n,(double)PreviewHeight/n*ratio)),th=Math.Max(1,(int)(tw/ratio));
         int ox=(PreviewWidth-tw*n)/2,oy=(PreviewHeight-th*n)/2;
         for(int y=0;y<n;y++)for(int x=0;x<n;x++)g.DrawImage(source,new System.Drawing.Rectangle(ox+x*tw,oy+y*th,tw,th));
         image.Image=Ui.Bitmap(preview);UpdateSizeLabel();
+#endif
     }
     public object GetState()=>new{open=true,document,library=MaterialService.Library.Root,selected,assets=assets.Select(a=>new{a.Id,a.Name,a.WidthMeters,a.HeightMeters}).ToArray(),lastJob,status=status.Text};
 }

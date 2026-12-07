@@ -290,10 +290,23 @@ internal sealed class ViewCard : IDisposable
         catch(Exception e){nameError.Text=e.Message;nameError.Visible=true;}
     }
     private void SizeChanged(){if(binding||!EventsActive)return;Row.Width=(int)width.Value;Row.Height=(int)height.Value;owner.Changed(Row);}
-    private static readonly Bitmap shownEye=EyeIcon(true),hiddenEye=EyeIcon(false);
-    private static Bitmap EyeIcon(bool visible)
+    private static readonly Image shownEye=EyeIcon(true),hiddenEye=EyeIcon(false);
+    private static Image EyeIcon(bool visible)
     {
+#if SCENEFLOW_MAC
+        var bitmap=new Bitmap(32,32,PixelFormat.Format32bppRgba);
+        using(var g=new Graphics(bitmap))
+        {
+            g.Clear(Colors.Transparent);
+            var color=Color.FromArgb(130,160,150);
+            g.DrawEllipse(new Pen(color,2),3,9,26,14);
+            g.FillEllipse(color,12,12,8,8);
+            if(!visible)g.DrawLine(new Pen(color,3),4,5,28,27);
+        }
+        return new Icon(2,bitmap);
+#else
         var bitmap=new Bitmap(24,20,PixelFormat.Format32bppRgba);using var g=new Graphics(bitmap);g.Clear(Colors.Transparent);var color=Color.FromArgb(130,160,150);g.DrawEllipse(color,2,5,20,10);g.FillEllipse(color,9,7,6,6);if(!visible){g.DrawLine(new Pen(color,2),3,2,21,18);}return bitmap;
+#endif
     }
     internal void Sync(){binding=true;try{included.Checked=Row.Included;width.Value=Row.Width;height.Value=Row.Height;modes.SelectedKey=Row.Mode.ToString();presets.SelectedKey="0";UpdateName();SyncStatus();}finally{binding=false;}}
     internal void SyncStatus()=>status.Text=Row.Status;
