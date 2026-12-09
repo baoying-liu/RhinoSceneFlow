@@ -21,6 +21,8 @@ public sealed class MaterialChatJob
     public string? Error{get;internal set;}
     public Guid? Material{get;internal set;}
     public Guid? Plant{get;internal set;}
+    public Guid? Cutout{get;internal set;}
+    public CatalogMatch[] CutoutMatches{get;internal set;}=[];
     public CatalogMatch[] PlantMatches{get;internal set;}=[];
     public CatalogMatch[] Matches{get;internal set;}=[];
     public string? ImagePath{get;internal set;}
@@ -40,25 +42,34 @@ public static class MaterialChat
     public static object Cancel(Guid id){if(workers.TryGetValue(id,out var cancel))cancel.Cancel();var job=Get(id);if(job.SeasonalJob is Guid s)SeasonalGeneration.Cancel(s);return Get(id);}
     internal static void StopAll(){stopping=true;foreach(var worker in workers.Values)worker.Cancel();}
     private static void Ui(Action action){if(!stopping)RhinoApp.InvokeOnUiThread(new Action(()=>{if(!stopping)action();}));}
-    public static MaterialChatJob Start(string conversation,string[] references,double widthMeters=1,double heightMeters=1,bool reuseSimilar=true)
+    public static MaterialChatJob Start(string conversation,string[] references,double widthMeters=1,double heightMeters=1,bool reuseSimilar=true,string assetKind="auto")
     {
         if(stopping||Busy||MaterialGeneration.HasActiveWorkers||CatalogService.Busy)throw new InvalidOperationException("请先完成或取消当前对话 / 生成任务。");
         if(string.IsNullOrWhiteSpace(conversation)||conversation.Length>64000)throw new ArgumentException("对话长度需为 1–64000 字符。");
         if(references.Length>8)throw new ArgumentException("最多 8 张参考图。");
+        if(assetKind is not ("auto" or "material" or "plant" or "people" or "other"))throw new ArgumentException("Invalid asset category.");
         MaterialService.ValidateImages(references.Select((p,i)=>(p,i)).ToDictionary(t=>t.i.ToString(),t=>t.p));
         var asset=new MaterialAsset{Name="AI 对话材质 "+DateTime.Now.ToString("HHmmss"),WidthMeters=widthMeters,HeightMeters=heightMeters,Source="ai-agent",Prompt=conversation};
         var validation=MaterialLibrary.Clone(asset);validation.Maps=new(){{"baseColor","baseColor.png"}};validation.Validate();
         string directory=Path.Combine(MaterialService.Library.Root,"chat-jobs",Guid.NewGuid().ToString("N"));Directory.CreateDirectory(directory);
         var refs=references.Select((p,i)=>{string target=Path.Combine(directory,"reference-"+i+Path.GetExtension(p));File.Copy(p,target);return target;}).ToArray();
-        var library=MaterialService.Library;var catalog=library.List();var plantLibrary=PlantService.Library;var plantCatalog=plantLibrary.List();
+        var library=MaterialService.Library;var catalog=library.List();var plantLibrary=PlantService.Library;var plantCatalog=plantLibrary.List();var cutouts=PlantService.Cutouts;
         var job=new MaterialChatJob();jobs.Add(job.Id,job);var cancel=new CancellationTokenSource();workers.Add(job.Id,cancel);
         _=Task.Run(async()=>
         {
             try
             {
                 Ui(()=>job.Stage="正在判断素材任务…");
-                var intent=await CodexPlantAgent.RunAsync(Path.Combine(directory,"intent"),"route",conversation,[],refs,cancel.Token);
-                if(intent.Plant)
+                string request=assetKind=="auto"?conversation:$"The user selected the UI category '{assetKind}'. Keep that category.\n"+conversation;
+                var intent=await CodexPlantAgent.RunAsync(Path.Combine(directory,"intent"),"route",request,[],refs,cancel.Token);
+                string kind=assetKind=="auto"?(intent.Plant?"plant":intent.AssetKind):assetKind;
+                if(kind is "people" or "other")
+                {
+                    Ui(()=>job.Kind=kind);
+                    await CutoutChat.Process(job,cutouts,kind,intent,directory,conversation,refs,reuseSimilar,cancel.Token,action=>Ui(()=>{try{action();}catch(Exception e){job.Status=e is OperationCanceledException?"cancelled":"failed";job.Error=e.Message;job.Stage=e.Message;Release(job.Id);}}));
+                    Ui(()=>Release(job.Id));return;
+                }
+                if(kind=="plant")
                 {
                     Ui(()=>job.Kind="plant");
                     await PlantChat.Process(job,plantLibrary,plantCatalog,directory,conversation,refs,reuseSimilar,intent.Generate,cancel.Token,action=>Ui(()=>{try{action();}catch(Exception e){job.Status=e is OperationCanceledException?"cancelled":"failed";job.Error=e.Message;job.Stage=e.Message;Release(job.Id);}}));
@@ -114,6 +125,7 @@ internal sealed class MaterialChatHost : IDisposable
     private readonly Func<(double Width,double Height)> size;
     private readonly Action<Guid> onStarted;
     private readonly Func<bool> reuse;
+    private readonly Func<string> assetKind;
     private bool disposed;
     private Guid? active;
     private readonly string data;
@@ -121,9 +133,9 @@ internal sealed class MaterialChatHost : IDisposable
     internal string BrowserUrl{get;private set;}="";
     internal string State{get;private set;}="尚未启动";
     internal bool Running=>!disposed&&process is {} child&&!child.HasExited;
-    internal MaterialChatHost(uint doc,Func<(double,double)> size,Action<Guid> onStarted,Func<bool>? reuse=null)
+    internal MaterialChatHost(uint doc,Func<(double,double)> size,Action<Guid> onStarted,Func<bool>? reuse=null,Func<string>? assetKind=null)
     {
-        document=doc;this.size=size;this.onStarted=onStarted;this.reuse=reuse??(()=>true);
+        document=doc;this.size=size;this.onStarted=onStarted;this.reuse=reuse??(()=>true);this.assetKind=assetKind??(()=>"auto");
         data=Path.Combine(InstallationContext.ProductData,"chatkit-data","sessions",session,"doc-"+doc,Guid.NewGuid().ToString("N"));Directory.CreateDirectory(data);
     }
     internal async Task StartAsync()
@@ -181,7 +193,7 @@ internal sealed class MaterialChatHost : IDisposable
                                 var doc=RhinoDoc.FromRuntimeSerialNumber(document);if(doc==null||!doc.IsAvailable||doc.IsClosing||RhinoDoc.ActiveDoc?.RuntimeSerialNumber!=document)throw new InvalidOperationException("请切换到此对话对应的文档后再发送。");
                                 var refs=p.GetProperty("references").EnumerateArray().Select(v=>Path.GetFullPath(v.GetString()!)).ToArray();
                                 if(refs.Any(path=>!path.StartsWith(Path.GetFullPath(data)+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase)))throw new ArgumentException("参考图必须来自本次聊天上传。");
-                                var dimensions=size();var job=MaterialChat.Start(p.GetProperty("conversation").GetString()!,refs,dimensions.Width,dimensions.Height,reuse());active=job.Id;onStarted(job.Id);result=job;break;
+                                var dimensions=size();var job=MaterialChat.Start(p.GetProperty("conversation").GetString()!,refs,dimensions.Width,dimensions.Height,reuse(),assetKind());active=job.Id;onStarted(job.Id);result=job;break;
                             case "turn.status":result=MaterialChat.Get(Guid.Parse(p.GetProperty("jobId").GetString()!));break;
                             case "turn.cancel":result=MaterialChat.Cancel(Guid.Parse(p.GetProperty("jobId").GetString()!));break;
                             default:throw new ArgumentException("未知聊天请求。");
@@ -224,9 +236,9 @@ internal sealed class MaterialChatView : Panel,IDisposable
     internal string? Theme{get;private set;}
     private bool closed,started,stopped;
     internal string State{get;private set;}="尚未启动";
-    internal MaterialChatView(uint doc,Func<(double,double)> size,Action<Guid> startedJob,Func<bool>? reuse=null)
+    internal MaterialChatView(uint doc,Func<(double,double)> size,Action<Guid> startedJob,Func<bool>? reuse=null,Func<string>? assetKind=null)
     {
-        createHost=()=>new(doc,size,startedJob,reuse);
+        createHost=()=>new(doc,size,startedJob,reuse,assetKind);
         surface.Children.Add(Browser);
         var centre=new System.Windows.Controls.StackPanel{MaxWidth=360,Margin=new(24),VerticalAlignment=System.Windows.VerticalAlignment.Center,HorizontalAlignment=System.Windows.HorizontalAlignment.Center};
         centre.Children.Add(validationTitle);centre.Children.Add(validationDetail);centre.Children.Add(settingsButton);

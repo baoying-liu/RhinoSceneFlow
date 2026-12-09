@@ -1,5 +1,11 @@
 # 原厂 Rhino-MCP-Platform 接入
 
+## 人物、其他剪影与 Rhino 灯光
+
+`material_chat_start` 接受 `assetKind: "people" | "other"`，继续使用现有图片参考字段和任务查询。透明 PNG 也可通过 `cutout_import` 导入，传入 `path` 和 `asset: { name, heightMeters, cutout: { kind } }`。`cutout_library` 可按 `kind` 筛选。`cutout_place` 接受 `assetId`、当前文档单位下的 `points: [[x,y,z], ...]`、`scale` 和 `mirror`，`cutout_instances` 查询当前文档中的剪影。人物和其他剪影共用相机跟随、透明度及 PSD 遮挡处理。
+
+`configure_view` 接受图层 `kind: "lighting"`。默认视图包含隐藏的 `Rhino Lights` 加光图层；自定义图层栈可自行添加。已有 `shadow` 图层纳入启用的场景灯及其阴影强度。AI Studio 可将 `Rhino Lights` 单独启用为整图参考。
+
 当前工作区为 v0.22.18：九个原生停靠工具 `materials | library | uv | planting | export | plantsList | properties | post | settings`。下面带版本的章节记录功能引入时间；旧版页面数量不代表当前状态。所有调用仍经原厂 Platform。
 
 ## v0.22.8 视图、通道与显示状态
@@ -523,6 +529,14 @@ and missing references. See PlantGroups.md for geometry/anchor limitations.
   Layer copy/paste includes glow. Untouched default stacks gain this pass;
   customized stacks remain unchanged. Whole-image preflight manifests label the
   separately attached emission guide; PSD eyes and AI participation stay distinct.
+
+`configure_view.settings.layers` also accepts `kind:"lighting"` for a transparent
+`Rhino Lights` pass of direct artificial illumination on visible scene surfaces.
+Use `blend:"scrn"` and `visible:false` to match the defaults. The `shadow` channel
+includes enabled Rhino light objects with nonzero Shadow Intensity. Set intensity
+to zero in Rhino Light Properties to keep the light while removing its shadow.
+When a document contains supported light objects and the sun is disabled,
+Workbench does not inject the legacy default sun. See [Rhino Lights](RhinoLights.md).
 
 See [Emission](Emission.md) for behavior and limits. This is B development only;
 no public installer or update-feed publication is implied.

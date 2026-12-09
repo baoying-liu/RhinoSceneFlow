@@ -186,8 +186,12 @@ recomposite semantics. Hidden layers remain hidden in that clean source and mask
 enabling one supplies an independent reference instead of changing PSD eyes.
 The original PSD is never written.
 
-Known channel names suggest purposes: Arctic/form, depth, material-region colours
-and shadow/lighting. Explicit Editable overrides remain authoritative. Worker
+Known channel names suggest purposes: Arctic/form, depth, material-region
+colours, shadows, emissive surfaces and direct Rhino lighting. **Rhino Lights**
+defaults to **Reference only**. Its separate guide shows illumination colour,
+beam footprint and falloff on existing surfaces. The **Shadows** guide shows
+where cast shadows fall, and **Emission** identifies self-emitting surfaces.
+Explicit Editable overrides remain authoritative. Worker
 extraction validates the PSD hierarchy and supported pixel/blend/group features,
 reads one private PSD snapshot, and groups selected guides into a bounded sheet.
 Its full-document cells have the same camera/proportions and a numbered manifest.

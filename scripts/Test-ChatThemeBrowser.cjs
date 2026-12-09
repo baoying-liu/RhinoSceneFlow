@@ -11,7 +11,7 @@ const root=path.resolve(__dirname,'..'),{chromium}=require(path.join(root,'artif
   await page.waitForFunction(()=>window.chatkitState?.ready||window.chatkitState?.error,{},{timeout:45000});
   const initial=await page.evaluate(()=>({state:window.chatkitState,background:getComputedStyle(document.body).backgroundColor,search:location.search}));
   assert.equal(initial.state.error,null);assert.equal(initial.state.ready,true);assert.equal(initial.search,'');assert.equal(initial.state.theme.colorScheme,'dark');
-  const frame=page.frameLocator('openai-chatkit iframe');await frame.getByText('想创建什么材质或植物？',{exact:true}).waitFor();
+  const frame=page.frameLocator('openai-chatkit iframe');await frame.getByText('想创建什么素材？',{exact:true}).waitFor();
   const composer=frame.getByRole('textbox');await composer.fill('主题切换测试草稿，不发送');
   await page.screenshot({path:path.join(out,'chat-dark-browser.png')});
   await page.evaluate(()=>{window.__themeFrame=document.querySelector('openai-chatkit').shadowRoot.querySelector('iframe');window.sceneFlowSetTheme({colorScheme:'light',background:'#eeeeee',foreground:'#222222'});});

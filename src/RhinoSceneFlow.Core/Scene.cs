@@ -22,7 +22,11 @@ public readonly record struct Vec3(double X, double Y, double Z)
     public Vec3 Unit => Length > 0 && double.IsFinite(Length) ? this * (1 / Length) : throw new ArgumentException("Invalid direction.");
 }
 
-public readonly record struct WorldTriangle(Vec3 A, Vec3 B, Vec3 C, Vec3? NA = null, Vec3? NB = null, Vec3? NC = null);
+public readonly record struct WorldTriangle(Vec3 A, Vec3 B, Vec3 C, Vec3? NA = null, Vec3? NB = null, Vec3? NC = null)
+{
+    public bool CastsShadows { get; init; } = true;
+    public bool ReceivesShadows { get; init; } = true;
+}
 
 // Homogeneous clip space: -W <= X,Y <= W, 0 <= Z <= W.
 public readonly record struct ClipVertex(double X, double Y, double Z, double W)

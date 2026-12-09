@@ -1,4 +1,21 @@
 [
+  {"zh":"素材类型","en":"Asset type","shortZh":"类型","shortEn":"Type"},
+  {"zh":"自动识别","en":"Auto-detect","shortZh":"自动","shortEn":"Auto"},
+  {"zh":"材质","en":"Material","shortZh":"材质","shortEn":"Mat."},
+  {"zh":"人物","en":"People","shortZh":"人物","shortEn":"People"},
+  {"zh":"其他","en":"Other","shortZh":"其他","shortEn":"Other"},
+  {"zh":"配景","en":"Entourage","shortZh":"配景","shortEn":"Entourage"},
+  {"zh":"人物与其他素材库","en":"People and other cutouts","shortZh":"人物与其他","shortEn":"Cutouts"},
+  {"zh":"在视口中放置","en":"Place in viewport","shortZh":"放置","shortEn":"Place"},
+  {"zh":"刷新素材","en":"Refresh assets","shortZh":"刷新","shortEn":"Refresh"},
+  {"zh":"可在对话中描述并生成透明素材。","en":"Describe the cutout in Asset Chat to create one.","shortZh":"","shortEn":""},
+  {"zh":"选择素材底部的位置","en":"Pick the cutout's base point","shortZh":"","shortEn":""},
+  {"zh":"素材已放置 · 可使用 Rhino 撤销","en":"Cutout placed · Use Rhino Undo to remove it","shortZh":"","shortEn":""},
+  {"zh":"透明素材","en":"Cutout","shortZh":"素材","shortEn":"Cutout"},
+  {"zh":"独立植物","en":"Individual plant","shortZh":"单株","shortEn":"Plant"},
+  {"zh":"找到可复用素材","en":"Reusable assets found","shortZh":"可复用","shortEn":"Matches"},
+  {"zh":"请在人物与其他素材库中选择放置。","en":"Choose Place in the People and other cutouts library.","shortZh":"","shortEn":""},
+  {"zh":"通道 · 配景（植物、人物、其他）","en":"Pass · Entourage (plants, people, other)","shortZh":"配景","shortEn":"Entourage"},
   {
     "zh": "AI 整理分类与标签",
     "en": "Organize categories and tags with AI",
@@ -3586,6 +3603,24 @@
     "en": "Bloom",
     "shortZh": "光晕",
     "shortEn": "Bloom"
+  },
+  {
+    "zh": "Rhino 灯光",
+    "en": "Rhino Lights",
+    "shortZh": "灯光",
+    "shortEn": "Lights"
+  },
+  {
+    "zh": "通道 · Rhino 灯光",
+    "en": "Channel · Rhino Lights",
+    "shortZh": "通道 · 灯光",
+    "shortEn": "Lights"
+  },
+  {
+    "zh": "记录模型表面的直射灯光颜色，默认在 PSD 中隐藏。灯光开关与阴影强度在 Rhino 灯光属性中调整。",
+    "en": "Direct light on model surfaces. Hidden in the PSD by default. Set light visibility and shadow intensity in Rhino Light Properties.",
+    "shortZh": "默认隐藏。灯光开关和阴影强度在 Rhino 灯光属性中调整。",
+    "shortEn": "Hidden by default. Adjust light and shadow in Rhino Light Properties."
   },
   {
     "zh": "启用自发光",

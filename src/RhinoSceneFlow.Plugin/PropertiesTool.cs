@@ -71,7 +71,15 @@ public sealed class PropertiesTool:Panel
                 else{title.Text=objects[0].Name+" · 组合参数";groupTool??=new PlantTool(Doc,true);body.Content=groupTool;}
             }
             else if(objects.Length==1&&PlantService.Read(objects[0]) is {} loose)
-            {title.Text=objects[0].Name+" · 独立植物";custom.Visible=groupActions.Visible=false;scale.Value=loose.Scale;mirror.Checked=loose.Mirror;species.Items.Clear();foreach(var a in PlantService.Library.List())species.Items.Add(new UiListItem{Key=a.Id.ToString(),Text=a.Plant!.ScientificName+" · "+PlantNames.Display(a,PlantUiPreferences.Load().ResolvedLanguage)});species.SelectedKey=loose.Asset.ToString();body.Content=individualPanel;}
+            {
+                bool botanical=loose.Kind=="plant";
+                title.Text=objects[0].Name+" · "+WorkspaceAppearance.Text(botanical?"独立植物":"透明素材");
+                custom.Visible=groupActions.Visible=false;scale.Value=loose.Scale;mirror.Checked=loose.Mirror;species.Items.Clear();
+                var library=botanical?PlantService.Library:PlantService.Cutouts;
+                foreach(var a in library.List().Where(a=>botanical||a.Cutout?.Kind==loose.Kind))
+                    species.Items.Add(new UiListItem{Key=a.Id.ToString(),Text=botanical?a.Plant!.ScientificName+" · "+PlantNames.Display(a,PlantUiPreferences.Load().ResolvedLanguage):CatalogDisplay.Name(a)});
+                species.SelectedKey=loose.Asset.ToString();body.Content=individualPanel;
+            }
             else if(objects.Any(PlantService.IsPlant)){title.Text="请选择一个植物组合，或进入组合编辑后选择单株。";}
             else
             {

@@ -122,12 +122,14 @@ internal sealed class SceneReader(RhinoDoc doc, RhinoViewport viewport, Cancella
                 }
                 foreach (var face in mesh.Faces)
                 {
-                    WorldTriangles.Add(new(world[face.A], world[face.B], world[face.C], normals[face.A], normals[face.B], normals[face.C]));
+                    WorldTriangles.Add(new(world[face.A], world[face.B], world[face.C], normals[face.A], normals[face.B], normals[face.C])
+                        { CastsShadows=obj.Attributes.CastsShadows,ReceivesShadows=obj.Attributes.ReceivesShadows });
                     TriangleCount++;
                     yield return new Triangle(vertices[face.A], vertices[face.B], vertices[face.C], group);
                     if (face.IsQuad)
                     {
-                        WorldTriangles.Add(new(world[face.A], world[face.C], world[face.D], normals[face.A], normals[face.C], normals[face.D]));
+                        WorldTriangles.Add(new(world[face.A], world[face.C], world[face.D], normals[face.A], normals[face.C], normals[face.D])
+                            { CastsShadows=obj.Attributes.CastsShadows,ReceivesShadows=obj.Attributes.ReceivesShadows });
                         TriangleCount++;
                         yield return new Triangle(vertices[face.A], vertices[face.C], vertices[face.D], group);
                     }

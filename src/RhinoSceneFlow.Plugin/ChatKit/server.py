@@ -110,10 +110,10 @@ class MaterialServer(ChatKitServer[dict]):
             yield ThreadItemAddedEvent(item=item)
             yield ThreadItemDoneEvent(item=item)
             path=result.get('imagePath')
-            if (result.get('material') or result.get('plant')) and path and Path(path).is_file():
+            if (result.get('material') or result.get('plant') or result.get('cutout')) and path and Path(path).is_file():
                 id='generated_'+uuid.uuid4().hex;target=root/(id+'.png');target.write_bytes(Path(path).read_bytes())
                 db.execute('INSERT INTO attachments VALUES(?,?,?)',(id,'{}',str(target)));db.commit()
-                thread.metadata['last_image']=str(target);thread.metadata['material']=result['material'];await self.store.save_thread(thread,context)
+                thread.metadata['last_image']=str(target);thread.metadata['material']=result.get('material');await self.store.save_thread(thread,context)
                 item=GeneratedImageItem(id=self.store.generate_item_id('message',thread,context),thread_id=thread.id,created_at=datetime.now(timezone.utc),image=GeneratedImage(id=id,url=base+'/media/'+id+'?token='+token))
                 yield ThreadItemAddedEvent(item=item)
                 yield ThreadItemDoneEvent(item=item)

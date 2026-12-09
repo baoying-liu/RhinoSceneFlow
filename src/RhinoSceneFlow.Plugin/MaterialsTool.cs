@@ -15,6 +15,8 @@ public sealed class MaterialsTool:Panel
     private readonly UiLabel target=new(),status=new(){Text="描述材质，或从材质库中选择。",Wrap=WrapMode.Word},chosen=new(){Text="尚未选择材质",Wrap=WrapMode.Word};
     private readonly ProgressBar progress=new(){MaxValue=100};
     private readonly DropDown scope=new(){Width=100};
+    private readonly DropDown assetKind=new();
+    private readonly CutoutShelf? cutouts;
     private readonly UiCheckBox reuse=new(){Text="优先复用相似的已有材质",Checked=true};
     private readonly NumericStepper width=Ui.Number(.001,1e8,1,95),height=Ui.Number(.001,1e8,1,95);
     private readonly UiCheckBox emissionEnabled=new(){Text="启用自发光"};
@@ -33,7 +35,8 @@ public sealed class MaterialsTool:Panel
     private readonly UiButton apply;
     private readonly UiButton cancel;
     private readonly Control[] appearanceControls;
-    private bool plantContext;
+    private bool plantContext,cutoutContext;
+    private readonly Control materialApplication;
     private readonly SeasonalAssetPanel seasonal=new(false);
     private Guid? selected,job,lastJob,randomPreview;
     private MaterialAsset? selectedVersion;
@@ -49,7 +52,14 @@ public sealed class MaterialsTool:Panel
         scope.SelectedKey=SceneFlowWorkspace.MaterialScope(document);
         scope.SelectedValueChanged+=(_,_)=>{if(scope.SelectedKey is "object" or "layer")SceneFlowWorkspace.SetMaterialScope(document,scope.SelectedKey);};
         if(libraryOnly){shelf=new(doc,SelectAsset);shelf.CatalogChanged+=RefreshPresentation;}
-        else chat=new(document,()=>(width.Value/1000,height.Value/1000),id=>{job=lastJob=id;progress.Indeterminate=true;},()=>reuse.Checked==true);
+        else
+        {
+            foreach(var item in new[]{("auto","自动识别"),("material","材质"),("plant","植物"),("people","人物"),("other","其他")})
+                assetKind.Items.Add(new UiListItem{Key=item.Item1,Text=item.Item2});
+            assetKind.SelectedKey="auto";
+            chat=new(document,()=>(width.Value/1000,height.Value/1000),id=>{job=lastJob=id;progress.Indeterminate=true;},()=>reuse.Checked==true,()=>assetKind.SelectedKey??"auto");
+            cutouts=new CutoutShelf(document);
+        }
         var settings=Ui.Layout();settings.AddRow(new UiLabel{Text="整张贴图代表的实际宽 × 高（mm）",Wrap=WrapMode.Word});settings.AddRow(ToolUi.Row(new UiLabel{Text="宽度 mm"},width,null));settings.AddRow(ToolUi.Row(new UiLabel{Text="高度 mm"},height,null));
         settings.AddRow(ToolUi.Row(new UiLabel{Text="粗糙度"},roughness,null));settings.AddRow(ToolUi.Row(new UiLabel{Text="金属度"},metallic,null));
         emissionPicker.ValueChanged+=(_,_)=>{var c=emissionPicker.Value;emissionColor.Text=$"#{c.Rb:X2}{c.Gb:X2}{c.Bb:X2}";};emissionColor.TextChanged+=(_,_)=>{try{var c=EmissionSettings.Parse(emissionColor.Text);emissionPicker.Value=Eto.Drawing.Color.Parse($"#{c.R:X2}{c.G:X2}{c.B:X2}");}catch(ArgumentException){}};
@@ -69,9 +79,19 @@ public sealed class MaterialsTool:Panel
         appearanceControls=[randomSummary,materialSettings,scope];
         var l=Ui.Layout();l.AddRow(ToolUi.Heading(libraryOnly?"材质库":"AI 素材对话"));l.AddRow(target);
         if(libraryOnly)l.Add(ToolUi.VerticalScroll(shelf!),true,true);
-        else{reuse.Text="优先查找已有素材";l.AddRow(reuse);var fourSeasons=new UiCheckBox{Text="生成四季版本（默认只生成夏季）",Checked=PluginPreferences.Load().GenerateFourSeasons};fourSeasons.CheckedChanged+=(_,_)=>{var preferences=PluginPreferences.Load();preferences.GenerateFourSeasons=fourSeasons.Checked==true;PluginPreferences.Save(preferences);};l.AddRow(fourSeasons);l.AddRow(ToolUi.Pair(Ui.Button("浏览材质库",()=>ShowLibrary(true)),Ui.Button("浏览植物库",()=>SceneFlowWorkspace.Open("planting"))));l.Add(chat!,true,true);l.AddRow(candidateHost);}
+        else
+        {
+            reuse.Text="优先查找已有素材";l.AddRow(reuse);
+            l.AddRow(ToolUi.Row(new UiLabel{Text="素材类型"},assetKind,null));
+            var fourSeasons=new UiCheckBox{Text="生成四季版本（默认只生成夏季）",Checked=PluginPreferences.Load().GenerateFourSeasons};
+            fourSeasons.CheckedChanged+=(_,_)=>{var preferences=PluginPreferences.Load();preferences.GenerateFourSeasons=fourSeasons.Checked==true;PluginPreferences.Save(preferences);};
+            assetKind.SelectedValueChanged+=(_,_)=>fourSeasons.Enabled=assetKind.SelectedKey is not ("people" or "other");
+            l.AddRow(fourSeasons);l.AddRow(ToolUi.Pair(Ui.Button("浏览材质库",()=>ShowLibrary(true)),Ui.Button("浏览植物库",()=>SceneFlowWorkspace.Open("planting"))));
+            l.Add(chat!,true,true);l.AddRow(candidateHost);l.AddRow(cutouts!);
+        }
         var application=Ui.Layout();application.AddRow(chosen);application.AddRow(scope);apply=Ui.Button("应用选中材质",Apply);application.AddRow(apply);
-        l.AddRow(ToolUi.Section("应用材质",application));l.AddRow(materialSettings);l.AddRow(seasonal);
+        materialApplication=ToolUi.Section("应用材质",application);
+        l.AddRow(materialApplication);l.AddRow(materialSettings);l.AddRow(seasonal);
         progress.Visible=false;cancel=Ui.Button("取消当前任务",Cancel);cancel.Visible=false;
         l.AddRow(progress);l.AddRow(status);l.AddRow(cancel);
         Content=l;
@@ -92,7 +112,7 @@ public sealed class MaterialsTool:Panel
     internal void ReceiveAsset(Guid id)
     {
         seasonal.Bind(id);
-        plantContext=false;foreach(var control in appearanceControls)control.Visible=true;apply.Text="应用选中材质";
+        plantContext=cutoutContext=false;materialApplication.Visible=seasonal.Visible=true;foreach(var control in appearanceControls)control.Visible=true;apply.Text="应用选中材质";
         var a=MaterialService.Library.Get(id);selected=id;selectedVersion=MaterialLibrary.Clone(a);width.Value=a.WidthMeters*1000;height.Value=a.HeightMeters*1000;roughness.Value=a.Roughness;metallic.Value=a.Metallic;emissionEnabled.Checked=a.Emission.Enabled;emissionColor.Text=a.Emission.Color;emissionIntensity.Value=a.Emission.Intensity;chosen.Tag="user-content";chosen.Text=CatalogDisplay.Name(a)+" · "+CatalogDisplay.Category(a);status.Text="材质已选中；点击应用即可。";
         var r=a.Randomization;randomMode.SelectedKey=r.Mode;randomTiles.SelectedKey=r.Tiles.ToString();randomSeed.Value=r.Seed;randomStrength.Value=r.Strength*100;randomRotate.Checked=r.Rotate;randomColumns.Value=r.Columns;randomRows.Value=r.Rows;randomOffset.Value=r.RowOffset;randomReason.Tag="user-content";randomReason.Text=(r.RecommendedBy=="ai"?WorkspaceAppearance.Text("AI 建议："):"")+CatalogDisplay.Reason(a);UpdateRandomSummary();
         if(shelf!=null){shelf.Refresh();shelf.Select(id,false);}
@@ -100,13 +120,14 @@ public sealed class MaterialsTool:Panel
     internal void RefreshPresentation()
     {
         if(closed)return;
-        if(!plantContext&&selectedVersion is {} snapshot)
+        if(!plantContext&&!cutoutContext&&selectedVersion is {} snapshot)
         {
             var a=snapshot;try{a=MaterialService.Library.Get(snapshot.Id);}catch(FileNotFoundException){}
             chosen.Text=CatalogDisplay.Name(a)+" · "+CatalogDisplay.Category(a);
             randomReason.Text=(a.Randomization.RecommendedBy=="ai"?WorkspaceAppearance.Text("AI 建议："):"")+CatalogDisplay.Reason(a);
         }
         shelf?.RefreshPresentation();
+        cutouts?.RefreshPresentation();
     }
     internal void ReloadCatalog(){shelf?.Refresh();RefreshPresentation();}
     public void Configure(bool? reuseSimilar=null,string? applyScope=null)
@@ -118,6 +139,7 @@ public sealed class MaterialsTool:Panel
     public void Apply()=>Guard(()=>
     {
         if(plantContext){SceneFlowWorkspace.Open("planting");return;}
+        if(cutoutContext)throw new InvalidOperationException("请在人物与其他素材库中选择放置。");
         if(Busy)throw new ArgumentException("请先完成当前任务。");if(selected==null)throw new ArgumentException("先生成或选择材质。");var t=ToolUi.Targets(Doc,scope.SelectedKey=="layer");
         if(selectedVersion!=null&&MaterialService.Serialize(RandomDraft())!=MaterialService.Serialize(selectedVersion.Randomization))SaveRandom();
         actions.Start(t.Objects,t.Layers,new(),selected);status.Text="正在检查随机贴图与真实尺寸 UV…";
@@ -132,17 +154,21 @@ public sealed class MaterialsTool:Panel
         if(closed||documentClosed)return;
         Guard(()=>
         {
-            int count=ToolUi.Selection(Doc).Length;target.Text=count>0?$"当前选择 · {count} 个物件":"在 Rhino 中选择物件后可应用材质";apply.Enabled=!Busy&&(plantContext||selected.HasValue&&count>0);reuse.Enabled=!job.HasValue;randomSettings.Enabled=!Busy;progress.Visible=cancel.Visible=Busy;
+            int count=ToolUi.Selection(Doc).Length;target.Text=count>0?$"当前选择 · {count} 个物件":"在 Rhino 中选择物件后可应用材质";apply.Enabled=!Busy&&(plantContext||selected.HasValue&&count>0);reuse.Enabled=assetKind.Enabled=!job.HasValue;randomSettings.Enabled=!Busy;progress.Visible=cancel.Visible=Busy;
             if(randomPreview.HasValue){var p=RandomTextureService.Get(randomPreview.Value);status.Text=p.Stage;progress.Value=p.Percent;if(p.Status=="running")return;randomPreview=null;if(p.Status=="completed"&&selected.HasValue){SceneFlowWorkspace.Open("library");SelectAsset(selected.Value);}return;}
             if(!job.HasValue)return;var j=MaterialChat.Get(job.Value);status.Text=j.Stage;
             if(j.Status=="running")return;job=null;progress.Indeterminate=false;
-            plantContext=j.Kind=="plant";foreach(var control in appearanceControls)control.Visible=!plantContext;apply.Text=plantContext?"打开植物库与种植":"应用选中材质";
+            plantContext=j.Kind=="plant";cutoutContext=j.Kind is "people" or "other";
+            materialApplication.Visible=!cutoutContext;seasonal.Visible=!cutoutContext;
+            foreach(var control in appearanceControls)control.Visible=!plantContext&&!cutoutContext;apply.Text=plantContext?"打开植物库与种植":"应用选中材质";
             if(plantContext){chosen.Tag=null;chosen.Text="植物素材 · 在植物库中选择并种植";}
             if(j.Material.HasValue)SelectAsset(j.Material.Value);
             if(j.Plant.HasValue){PlantService.Selected[document]=j.Plant.Value;SceneFlowWorkspace.Planting?.Refresh();SceneFlowWorkspace.Planting?.Select(j.Plant.Value);}
+            if(j.Cutout.HasValue)cutouts?.Select(j.Cutout.Value);
             var list=Ui.Layout();foreach(var match in j.Matches){var a=MaterialService.Library.Get(match.Id);list.AddRow(Ui.Button(a.Name+" · "+match.Reason,()=>Guard(()=>SelectAsset(a.Id))));}
             foreach(var match in j.PlantMatches){var a=PlantService.Library.Get(match.Id);list.AddRow(Ui.Button(a.Name+" · "+a.Plant!.ScientificName+" · "+match.Reason,()=>Guard(()=>{PlantService.Selected[document]=a.Id;SceneFlowWorkspace.Open("planting");SceneFlowWorkspace.Planting?.Select(a.Id);})));}
-            candidateHost.Content=j.Matches.Length+j.PlantMatches.Length>0?new UiExpander{Header="找到可复用素材 · 选择后应用／种植",Expanded=true,Content=list}:null;
+            foreach(var match in j.CutoutMatches){var a=PlantService.Cutouts.Get(match.Id);list.AddRow(Ui.Button(CatalogDisplay.Name(a)+" · "+match.Reason,()=>Guard(()=>cutouts?.Select(a.Id))));}
+            candidateHost.Content=j.Matches.Length+j.PlantMatches.Length+j.CutoutMatches.Length>0?new UiExpander{Header="找到可复用素材",Expanded=true,Content=list}:null;
         });
     }
     public object GetState()=>new{open=!closed,page=libraryOnly?"library":"materials",document,selected,job,lastJob,randomPreview,randomization=selectedVersion?.Randomization,chatKit=chat?.State,chatTheme=chat?.Theme,busy=Busy,scope=scope.SelectedKey,reuseSimilar=reuse.Checked,shelf=shelf?.GetState(),status=status.Text};

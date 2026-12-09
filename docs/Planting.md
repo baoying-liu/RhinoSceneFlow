@@ -50,3 +50,11 @@ v0.16 种植 UI 已升级为[参数化种植对象](PlantGroups.md)。下文的�
 识别后读取所选官方物种页，并尝试实际检索事件中出现的其他支持来源。来源包括 NParks（新加坡国家公园局）、UF/IFAS、Missouri Botanical Garden 的 mobot.org 子域，以及原有 Kew / WFO / NC State / USDA / GBIF / RHS。域名不是任意 gov/edu 放行。一个页面受限不会立即终止；不会把搜索摘要、无法解析的 PDF 或其他物种页面的顺带提及当成核实成功。
 
 成功要求物种名出现在页面标题、物种标题或明确科学名字段，正文同时含精确学名与科名。每次生成的 botany 目录保留 `source-checks.json`，区分 HTTP 错误、超时、不支持的内容、重定向、身份不符及 verified。全部失败时明确告知“尚未生成图片”，保留真实植物核实要求。
+
+## People and other cutouts
+
+In Rhino, open **AI · Assets** and leave **Asset type** on **Auto-detect**, or select **People** or **Other**. Describe the complete subject and its pose, expression, style, or real height. Attach a reference image to request a variation. For example, ask for a standing person based on the reference, looking left and waving, with the entire silhouette and both feet visible. The chat generates a transparent PNG and opens the cutout shelf. Pick **Place in viewport**, then click the subject's base point. To place a saved asset without a generation request, open **People and other cutouts** and choose it from the relevant category.
+
+People and other cutouts are stored in a separate shared library. If reuse is enabled, text-only requests can surface candidates from the matching category. Reference-image requests generate a new variant, so an earlier pose or expression cannot satisfy a new image request by metadata alone. Each placed subject stores its real height, scale and mirror settings, which can be adjusted in **Properties**. It faces each viewport independently, including Top, and has no plant season or plan image. Regular plants continue to use their existing foliage settings and placement groups.
+
+The **Entourage** PSD pass includes flora, people and other cutouts. In multi-layer modes, People and Other are named groups or layers alongside plant species. Depth and enabled cutout shadows sample the source alpha. A plant-only scene retains its existing PSD layer names.

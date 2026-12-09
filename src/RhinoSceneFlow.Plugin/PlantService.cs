@@ -11,6 +11,7 @@ namespace RhinoSceneFlow.Plugin;
 
 public sealed class PlantInstance
 {
+    public string Kind {get;set;}="plant";
     public Guid Asset {get;set;}
     public string Image {get;set;}="";
     public string Sha256 {get;set;}="";
@@ -27,6 +28,7 @@ public static class PlantService
 {
     internal const string Key="RhinoSceneFlow.Plant.v1";
     public static MaterialLibrary Library=>new(Path.Combine(SceneFlowPlugin.Instance.MaterialDirectory,"Plants"));
+    public static MaterialLibrary Cutouts=>new(Path.Combine(SceneFlowPlugin.Instance.MaterialDirectory,"Cutouts"));
     internal static readonly Dictionary<uint,Guid> Selected=[];
     private static readonly Dictionary<string,(DateTime Stamp,long Length,RgbaTexture Image)> images=[];
     private static PlantConduit? conduit;
@@ -76,7 +78,8 @@ public static class PlantService
 #if SCENEFLOW_MAC
         var result=RasterFile.Read(path,8192,"植物 PNG 最大 8192 像素。");
 #else
-        using var source=new System.Drawing.Bitmap(path);if(source.Width>8192||source.Height>8192)throw new ArgumentException("植物 PNG 最大 8192 像素。");
+        using var input=File.OpenRead(path);
+        using var source=new System.Drawing.Bitmap(input);if(source.Width>8192||source.Height>8192)throw new ArgumentException("植物 PNG 最大 8192 像素。");
         using var bitmap=new System.Drawing.Bitmap(source.Width,source.Height,PixelFormat.Format32bppArgb);using(var g=System.Drawing.Graphics.FromImage(bitmap))g.DrawImageUnscaled(source,0,0);
         var bits=bitmap.LockBits(new(0,0,bitmap.Width,bitmap.Height),ImageLockMode.ReadOnly,PixelFormat.Format32bppArgb);var rgba=new byte[bitmap.Width*bitmap.Height*4];var row=new byte[bitmap.Width*4];
         try{for(int y=0;y<bitmap.Height;y++){Marshal.Copy(bits.Scan0+y*bits.Stride,row,0,row.Length);for(int x=0;x<bitmap.Width;x++){int p=(y*bitmap.Width+x)*4;rgba[p]=row[x*4+2];rgba[p+1]=row[x*4+1];rgba[p+2]=row[x*4];rgba[p+3]=row[x*4+3];}}}finally{bitmap.UnlockBits(bits);}
@@ -84,43 +87,59 @@ public static class PlantService
 #endif
         if(images.Count>=32||images.Values.Sum(v=>v.Image.Pixels.LongLength)+result.Pixels.LongLength>256L*1024*1024)images.Clear();images[path]=(file.LastWriteTimeUtc,file.Length,result);return result;
     }
-    public static MaterialAsset Import(MaterialAsset asset,string path)
+    public static MaterialAsset Import(MaterialAsset asset,string path,bool cutout=false)
     {
-        if(asset.Plant==null)throw new ArgumentException("需要植物科学分类。");asset.Plant.Validate();
+        if(cutout)
+        {
+            if(asset.Cutout==null||asset.Plant!=null)throw new ArgumentException("请选择人物或其他素材类型。");
+            asset.Cutout.Validate();
+        }
+        else
+        {
+            if(asset.Plant==null)throw new ArgumentException("需要植物科学分类。");asset.Plant.Validate();
+        }
         var image=Image(path);int transparent=0,visible=0,left=image.Width,top=image.Height,right=0,bottom=0;
         for(int y=0;y<image.Height;y++)for(int x=0;x<image.Width;x++){byte a=image.Pixels[(y*image.Width+x)*4+3];if(a==0)transparent++;if(a>2){visible++;left=Math.Min(left,x);right=Math.Max(right,x+1);top=Math.Min(top,y);bottom=Math.Max(bottom,y+1);}}
-        if(transparent<image.Width*image.Height*.01||visible<16)throw new ArgumentException("植物必须是含真实透明背景与可见植株的 PNG，不能使用白底或棋盘格图片。");
+        if(transparent<image.Width*image.Height*.01||visible<16)throw new ArgumentException(cutout?"A cutout needs visible content and true transparency.":"植物必须是含真实透明背景与可见植株的 PNG，不能使用白底或棋盘格图片。");
         string temp=Path.Combine(Path.GetTempPath(),"SceneFlowPlant-"+Guid.NewGuid().ToString("N")+".png");
         try
         {
 #if SCENEFLOW_MAC
             using(var output=File.Create(temp))RasterFile.WriteCropPng(output,image,left,top,right-left,bottom-top);
 #else
-            using var source=new System.Drawing.Bitmap(path);using var crop=source.Clone(new System.Drawing.Rectangle(left,top,right-left,bottom-top),PixelFormat.Format32bppArgb);crop.Save(temp,ImageFormat.Png);
+            using var input=File.OpenRead(path);
+            using var source=new System.Drawing.Bitmap(input);using var crop=source.Clone(new System.Drawing.Rectangle(left,top,right-left,bottom-top),PixelFormat.Format32bppArgb);crop.Save(temp,ImageFormat.Png);
 #endif
             asset=MaterialLibrary.Clone(asset);asset.WidthMeters=asset.HeightMeters*(right-left)/(bottom-top);asset.Randomization=new();
             double weighted=0,total=0;for(int y=Math.Max(top,bottom-Math.Max(2,(bottom-top)/100));y<bottom;y++)for(int x=left;x<right;x++){double a=image.Pixels[(y*image.Width+x)*4+3];weighted+=(x+.5-left)*a;total+=a;}
-            asset.Plant!.AnchorU=total>0?Math.Clamp(weighted/total/(right-left),0,1):.5;asset.Plant.AnchorV=0;
-            return Library.Import(asset,new Dictionary<string,string>{{"baseColor",temp}});
+            double anchor=total>0?Math.Clamp(weighted/total/(right-left),0,1):.5;
+            if(cutout){asset.Cutout!.AnchorU=anchor;asset.Seasonal=new(){FollowSeason=false};asset.Randomization.Reason="";}
+            else{asset.Plant!.AnchorU=anchor;asset.Plant.AnchorV=0;}
+            return (cutout?Cutouts:Library).Import(asset,new Dictionary<string,string>{{"baseColor",temp}});
         }
         finally{if(File.Exists(temp))File.Delete(temp);}
     }
-    public static Guid[] Place(RhinoDoc doc,Guid assetId,Point3d[] points,int seed=42,double minScale=1,double maxScale=1,bool mirror=true)
+    public static Guid[] Place(RhinoDoc doc,Guid assetId,Point3d[] points,int seed=42,double minScale=1,double maxScale=1,bool mirror=true,bool cutout=false)
     {
         NamedViewExportService.RequireActive(doc);
         if(points.Length is <1 or >10000||points.Any(p=>!p.IsValid)||!double.IsFinite(minScale)||!double.IsFinite(maxScale)||minScale<=0||maxScale<minScale||maxScale>100)throw new ArgumentException("种植位置或缩放范围无效（最多 10000 株）。");
-        var a=Library.Get(assetId);if(a.Plant==null)throw new ArgumentException("不是植物素材。");Library.Verify(a);Image(Library.MapPath(a,"baseColor"),a.Sha256["baseColor"]);
-        var random=new Random(seed);var ids=new List<Guid>();uint undo=doc.BeginUndoRecord("SceneFlow 种植");
+        var library=cutout?Cutouts:Library;var a=library.Get(assetId);
+        if(cutout?a.Cutout==null:a.Plant==null)throw new ArgumentException("素材类型不匹配。");
+        library.Verify(a);string path=library.MapPath(a,"baseColor");Image(path,a.Sha256["baseColor"]);
+        string kind=a.Cutout?.Kind??"plant";
+        string group=a.Plant?.ScientificName??(kind=="people"?"People":"Other");
+        string name=a.Plant?.ScientificName??a.Name;
+        var random=new Random(seed);var ids=new List<Guid>();uint undo=doc.BeginUndoRecord(cutout?"SceneFlow Place Cutout":"SceneFlow 种植");
         try
         {
             foreach(var p in points)
             {
-                var item=new PlantInstance{Asset=a.Id,Image=Library.MapPath(a,"baseColor"),Sha256=a.Sha256["baseColor"],ScientificName=a.Plant.ScientificName,WidthMeters=a.WidthMeters,HeightMeters=a.HeightMeters,Scale=minScale+random.NextDouble()*(maxScale-minScale),Mirror=mirror&&random.NextDouble()<.5,AnchorU=a.Plant.AnchorU,AnchorV=a.Plant.AnchorV};
-                var attrs=new ObjectAttributes{Name=a.Plant.ScientificName+" · "+(ids.Count+1).ToString("000")};attrs.SetUserString(Key,JsonSerializer.Serialize(item,MaterialLibrary.Json));var id=doc.Objects.AddPoint(p,attrs);if(id==Guid.Empty)throw new InvalidOperationException("无法建立植物对象。");ids.Add(id);
+                var item=new PlantInstance{Kind=kind,Asset=a.Id,Image=path,Sha256=a.Sha256["baseColor"],ScientificName=group,WidthMeters=a.WidthMeters,HeightMeters=a.HeightMeters,Scale=minScale+random.NextDouble()*(maxScale-minScale),Mirror=mirror&&random.NextDouble()<.5,AnchorU=a.Plant?.AnchorU??a.Cutout!.AnchorU,AnchorV=a.Plant?.AnchorV??0};
+                var attrs=new ObjectAttributes{Name=name+" · "+(ids.Count+1).ToString("000")};attrs.SetUserString(Key,JsonSerializer.Serialize(item,MaterialLibrary.Json));var id=doc.Objects.AddPoint(p,attrs);if(id==Guid.Empty)throw new InvalidOperationException("无法建立素材对象。");ids.Add(id);
             }
         }
         catch{foreach(var id in ids)doc.Objects.Delete(id,true);throw;}
-        finally{if(undo!=0)doc.EndUndoRecord(undo);doc.Views.Redraw();}Selected[doc.RuntimeSerialNumber]=assetId;return ids.ToArray();
+        finally{if(undo!=0)doc.EndUndoRecord(undo);doc.Views.Redraw();}if(!cutout)Selected[doc.RuntimeSerialNumber]=assetId;return ids.ToArray();
     }
     public static object Scatter(RhinoDoc doc,Guid asset,Guid surfaceId,int count,double spacingMeters,int seed,double minScale,double maxScale,bool mirror)
     {
@@ -151,7 +170,15 @@ public static class PlantService
         var item=Read(obj)??throw new ArgumentException("不是植物对象。");if(obj.Geometry is not Rhino.Geometry.Point point)throw new InvalidDataException("植物锚点类型无效。");
         double scale=RhinoMath.UnitScale(UnitSystem.Meters,doc.ModelUnitSystem)*item.Scale;
         if(!double.IsFinite(scale)||scale<=0||!double.IsFinite(item.WidthMeters)||item.WidthMeters<=0||!double.IsFinite(item.HeightMeters)||item.HeightMeters<=0)throw new InvalidDataException("植物尺寸无效。");
-        return new(obj.Id.ToString(),item.ScientificName,obj.Name,new(point.Location.X,point.Location.Y,point.Location.Z),item.WidthMeters*scale,item.HeightMeters*scale,item.AnchorU,item.AnchorV,item.Mirror,Image(item.Image,item.Sha256));
+        string path=InstanceImage(item);
+        return new(obj.Id.ToString(),item.ScientificName,obj.Name,new(point.Location.X,point.Location.Y,point.Location.Z),item.WidthMeters*scale,item.HeightMeters*scale,item.AnchorU,item.AnchorV,item.Mirror,Image(path,item.Sha256)){Kind=item.Kind,AssetId=item.Asset};
+    }
+    private static string InstanceImage(PlantInstance item)
+    {
+        if(item.Kind=="plant"||File.Exists(item.Image))return item.Image;
+        var asset=Cutouts.Get(item.Asset);
+        if(!asset.Sha256["baseColor"].Equals(item.Sha256,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("Cutout image checksum mismatch.");
+        return Cutouts.MapPath(asset,"baseColor");
     }
     internal static IEnumerable<(RhinoObject Object,PlantBillboard Billboard,bool Manual,string Path)> Drawables(RhinoDoc doc,RhinoViewport viewport)
     {
@@ -161,7 +188,12 @@ public static class PlantService
     {
         var camera=Camera(viewport);
         if(PlantGroups.IsGroup(obj)){foreach(var entry in PlantGroups.Drawables(doc,obj)){var resolved=Seasonal(entry.Billboard,entry.Path,entry.Billboard.AssetId,camera,settings,library,season);yield return(entry.Object,resolved.Billboard,entry.Manual,resolved.Path);}}
-        else {var item=Read(obj)!;var resolved=Seasonal(Billboard(doc,obj),item.Image,item.Asset,camera,settings,library,season);yield return(obj,resolved.Billboard with{AssetId=item.Asset},false,resolved.Path);}
+        else
+        {
+            var item=Read(obj)!;var billboard=Billboard(doc,obj);
+            var resolved=item.Kind=="plant"?Seasonal(billboard,item.Image,item.Asset,camera,settings,library,season):(Billboard:billboard,Path:InstanceImage(item));
+            yield return(obj,resolved.Billboard,false,resolved.Path);
+        }
     }
     internal static IEnumerable<(RhinoObject Object,PlantBillboard Billboard,bool Manual,string Path)> NativeDrawables(RhinoDoc doc,RhinoViewport viewport)
     {

@@ -68,9 +68,19 @@ public static partial class PlantEditing
     {
         NamedViewExportService.RequireActive(doc);var obj=doc.Objects.FindId(id)??throw new ArgumentException("植物不存在。");var plant=PlantService.Read(obj)??throw new ArgumentException("不是独立植物。");
         if(!obj.IsSelectable(true,false,false,false))throw new ArgumentException("请先显示并解锁植物。");
-        if(asset is Guid nextId){var next=PlantService.Library.Get(nextId);if(next.Plant==null)throw new ArgumentException("请选择植物素材。");PlantService.Library.Verify(next);plant.Scale*=plant.HeightMeters/next.HeightMeters;plant.Asset=next.Id;plant.WidthMeters=next.WidthMeters;plant.HeightMeters=next.HeightMeters;plant.Image=PlantService.Library.MapPath(next,"baseColor");plant.Sha256=next.Sha256["baseColor"];plant.ScientificName=next.Plant.ScientificName;plant.AnchorU=next.Plant.AnchorU;plant.AnchorV=next.Plant.AnchorV;}
+        if(asset is Guid nextId)
+        {
+            var library=plant.Kind=="plant"?PlantService.Library:PlantService.Cutouts;
+            var next=library.Get(nextId);
+            if(plant.Kind=="plant"?next.Plant==null:next.Cutout?.Kind!=plant.Kind)throw new ArgumentException("请选择相同类型的素材。");
+            library.Verify(next);
+            plant.Scale*=plant.HeightMeters/next.HeightMeters;plant.Asset=next.Id;plant.WidthMeters=next.WidthMeters;plant.HeightMeters=next.HeightMeters;
+            plant.Image=library.MapPath(next,"baseColor");plant.Sha256=next.Sha256["baseColor"];
+            plant.ScientificName=next.Plant?.ScientificName??plant.ScientificName;
+            plant.AnchorU=next.Plant?.AnchorU??next.Cutout!.AnchorU;plant.AnchorV=next.Plant?.AnchorV??0;
+        }
         if(scale.HasValue)plant.Scale=scale.Value;if(mirror.HasValue)plant.Mirror=mirror.Value;if(!double.IsFinite(plant.Scale)||plant.Scale<=0||plant.Scale>100)throw new ArgumentException("植物比例需为 0–100。");
-        var attrs=obj.Attributes.Duplicate();attrs.SetUserString(PlantService.Key,MaterialService.Serialize(plant));uint undo=doc.BeginUndoRecord("修改独立植物");try{if(!doc.Objects.ModifyAttributes(id,attrs,true))throw new InvalidOperationException("无法修改植物。");}finally{if(undo!=0)doc.EndUndoRecord(undo);}doc.Views.Redraw();
+        var attrs=obj.Attributes.Duplicate();attrs.SetUserString(PlantService.Key,MaterialService.Serialize(plant));uint undo=doc.BeginUndoRecord(plant.Kind=="plant"?"修改独立植物":"SceneFlow Edit Cutout");try{if(!doc.Objects.ModifyAttributes(id,attrs,true))throw new InvalidOperationException("无法修改素材。");}finally{if(undo!=0)doc.EndUndoRecord(undo);}doc.Views.Redraw();
     }
     public static Hit? Pick(RhinoDoc doc,Rhino.Display.RhinoViewport vp,int x,int y)
     {

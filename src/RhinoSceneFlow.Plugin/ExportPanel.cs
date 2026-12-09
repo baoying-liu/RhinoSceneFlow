@@ -310,7 +310,7 @@ internal sealed class ViewCard : IDisposable
     }
     internal void Sync(){binding=true;try{included.Checked=Row.Included;width.Value=Row.Width;height.Value=Row.Height;modes.SelectedKey=Row.Mode.ToString();presets.SelectedKey="0";UpdateName();SyncStatus();}finally{binding=false;}}
     internal void SyncStatus()=>status.Text=Row.Status;
-    private string Title(ExportLayerSetting l)=>l.Kind switch{"plants"=>"植物","shadow"=>"阴影","texture"=>"材质贴图","material"=>"图层颜色（旧版）","color"=>"材质颜色","depth"=>"深度图","emission"=>"自发光","display"=>WorkbenchService.Modes().FirstOrDefault(m=>m.Id==l.Mode)?.LocalName??"显示模式",_=>"选择图层内容"};
+    private string Title(ExportLayerSetting l)=>l.Kind switch{"plants"=>"配景","shadow"=>"阴影","texture"=>"材质贴图","material"=>"图层颜色（旧版）","color"=>"材质颜色","depth"=>"深度图","emission"=>"自发光","lighting"=>"Rhino 灯光","display"=>WorkbenchService.Modes().FirstOrDefault(m=>m.Id==l.Mode)?.LocalName??"显示模式",_=>"选择图层内容"};
     internal void RebuildLayers()
     {
         if(owner.ClosedForUpdates||closed)return;rebuilding=true;try{layerSections.Clear();var layout=Ui.Layout();layout.Spacing=new(4,6);
@@ -328,12 +328,12 @@ internal sealed class ViewCard : IDisposable
             var actions=ToolUi.Row(up,down,remove,null);
             var head=new TableLayout{Spacing=new(0,3),Rows={new TableRow(identity),new TableRow(actions)}};
             var type=new DropDown{Width=100};type.Items.Add(new UiListItem{Key="",Text="请选择通道 / 显示模式…"});
-            foreach(var (key,text) in new[]{("plants","通道 · 植物"),("shadow","通道 · 阴影"),("texture","通道 · 材质贴图"),("color","通道 · 材质颜色"),("depth","通道 · 深度图"),("emission","通道 · 自发光"),("material","旧版 · 图层颜色")})type.Items.Add(new UiListItem{Key=key,Text=text});
+            foreach(var (key,text) in new[]{("plants","通道 · 配景（植物、人物、其他）"),("shadow","通道 · 阴影"),("texture","通道 · 材质贴图"),("color","通道 · 材质颜色"),("depth","通道 · 深度图"),("emission","通道 · 自发光"),("lighting","通道 · Rhino 灯光"),("material","旧版 · 图层颜色")})type.Items.Add(new UiListItem{Key=key,Text=text});
             foreach(var m in WorkbenchService.Modes())type.Items.Add(new UiListItem{Key="display:"+m.Id,Text="模式 · "+m.EnglishName});type.SelectedKey=l.Kind=="display"?"display:"+l.Mode:l.Kind;
             var detail=Ui.Layout();detail.AddRow(type);
             var blend=new DropDown{Width=96};foreach(var b in Ui.Blends)blend.Items.Add(new UiListItem{Key=b.Key,Text=b.Name});blend.SelectedKey=l.Blend;
             var opacity=Ui.Number(0,100,0,55);opacity.Value=l.Opacity;detail.AddRow(ToolUi.Row(new UiLabel{Text="混合"},blend,null));detail.AddRow(ToolUi.Row(new UiLabel{Text="不透明度 %"},opacity,null));
-            type.SelectedValueChanged+=(_,_)=>{if(!EventsActive||type.IsDisposed)return;var key=type.SelectedKey??"";l.Kind=key.StartsWith("display:",StringComparison.Ordinal)?"display":key;l.Mode=l.Kind=="display"?Guid.Parse(key[8..]):Guid.Empty;if(l.Kind=="emission"){l.Blend="hLit";l.TextureGrouping="all";}owner.Changed(Row,false);RebuildLayers();};
+            type.SelectedValueChanged+=(_,_)=>{if(!EventsActive||type.IsDisposed)return;var key=type.SelectedKey??"";l.Kind=key.StartsWith("display:",StringComparison.Ordinal)?"display":key;l.Mode=l.Kind=="display"?Guid.Parse(key[8..]):Guid.Empty;if(l.Kind=="emission"){l.Blend="hLit";l.TextureGrouping="all";}if(l.Kind=="lighting"){l.Blend="scrn";l.Visible=false;}owner.Changed(Row,false);RebuildLayers();};
             enabled.CheckedChanged+=(_,_)=>{if(!EventsActive||enabled.IsDisposed)return;l.Enabled=enabled.Checked==true;owner.Changed(Row,false);};blend.SelectedValueChanged+=(_,_)=>{if(!EventsActive||blend.IsDisposed)return;l.Blend=blend.SelectedKey??"norm";owner.Changed(Row,false);};opacity.ValueChanged+=(_,_)=>{if(!EventsActive||opacity.IsDisposed)return;l.Opacity=(int)opacity.Value;owner.Changed(Row,false);};
             if(l.Kind=="color")
             {
@@ -360,6 +360,7 @@ internal sealed class ViewCard : IDisposable
                 detail.AddRow(ToolUi.Note("分离后放在植物组最底层，沿用阴影通道的混合、透明度和眼睛；未启用植物通道时仍合并导出。"));
             }
             if(l.Kind=="emission"){var glow=new UiCheckBox{Text="光晕",Checked=l.Glow};glow.CheckedChanged+=(_,_)=>{if(!EventsActive||glow.IsDisposed)return;l.Glow=glow.Checked==true;owner.Changed(Row,false);};detail.AddRow(glow);detail.AddRow(ToolUi.Note("光晕为屏幕空间效果，不是实际照度；AI 使用独立发光通道理解发光位置。"));}
+            if(l.Kind=="lighting")detail.AddRow(ToolUi.Note("记录模型表面的直射灯光颜色，默认在 PSD 中隐藏。灯光开关与阴影强度在 Rhino 灯光属性中调整。"));
             if(l.Kind=="depth")detail.AddRow(ToolUi.Note("相机方向的线性深度，近白远黑；按可见模型归一化，黑色背景不参与范围。植物按透明轮廓计入。"));
             var section=new UiExpander{Header=head,Content=detail,Expanded=l.Expanded};section.ExpandedChanged+=(_,_)=>{if(!EventsActive||section.IsDisposed)return;l.Expanded=section.Expanded;owner.PresentationChanged();};layerSections.Add(section);
             layout.AddRow(new UiGroupBox{Content=new Panel{Padding=new(4),Content=section}});

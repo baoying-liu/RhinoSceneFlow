@@ -22,6 +22,18 @@ internal static class PlantValidation
         var edge=new RgbaTexture(2,1,[255,0,0,0,0,255,0,255]).Sample(.5,.5);Check(edge.R==0&&edge.G==1&&Math.Abs(edge.A-.5)<1e-8,"Transparent RGB contaminated alpha edge.");
         var axes=plants[0].Axes(camera,new(){Mode="z"});Check(Math.Abs(axes.Up.Z-1)<1e-12,"Z-only billboard tilted.");
         axes=plants[0].Axes(camera,new(){Mode="auto"});Check(Math.Abs(axes.Up.Dot(camera.Up)-1)<1e-10,"Top camera did not switch to free billboard.");
+        var person=plants[0] with{Id="person",Kind="people",Species="People"};
+        var prop=plants[1] with{Id="prop",Kind="other",Species="Other"};
+        foreach(string mode in new[]{"auto","plan","z","free"})
+        {
+            var facing=person.Axes(camera,new(){Mode=mode});
+            Check(facing.Right==camera.Right&&facing.Up==camera.Up,"People should face the camera even in a plant-only display mode.");
+        }
+        var mixed=PlantRasterizer.Layout([plants[0],person,prop],"species",camera);
+        Check(mixed.Species.ToHashSet().SetEquals(["A species","People","Other"]),"Cutout categories were lost in PSD group labels.");
+        var cutoutDescriptor=new MaterialAsset{Name="Person",Cutout=new(){Kind="people"},Maps=new(){{"baseColor","sample.png"}}};
+        cutoutDescriptor.Validate();
+        Check(MaterialLibrary.Clone(cutoutDescriptor).Cutout?.Kind=="people","Cutout library identity did not round-trip.");
         var layout=PlantRasterizer.Layout(plants,"individual",camera);using var sparse=new SparseRgbImage(folder,64,64,individual.Groups);sparse.WriteTile(0,0,individual,CancellationToken.None);
         var hierarchy=new PlantHierarchy(sparse,"individual",layout.Species);var stack=new ConfiguredStack(new StyledPass("植物",hierarchy,Folder:true));
         var records=stack.Records();Check(records.Count(r=>r.Section==1)==3&&records.Count(r=>r.Section==0)==3,"Scientific-name PSD nesting failed.");

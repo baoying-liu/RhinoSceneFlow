@@ -24,6 +24,7 @@ public sealed class MaterialAsset
     public string Prompt { get; set; } = "";
     public TextureRandomization Randomization { get; set; } = new();
     public PlantIdentity? Plant { get; set; }
+    public CutoutIdentity? Cutout { get; set; }
     public SeasonalAppearance Seasonal {get;set;}=new();
     public DateTime CreatedUtc { get; set; } = DateTime.UtcNow;
     public Dictionary<string,string> Maps { get; set; } = [];
@@ -33,6 +34,8 @@ public sealed class MaterialAsset
         Category??="";Tags??=[];Localizations??=[];AssetLocalization.Validate(this);
         Randomization??=new();Randomization.Validate();Emission??=new();Emission.Validate();
         Plant?.Validate();
+        Cutout?.Validate();
+        if(Plant!=null&&Cutout!=null)throw new ArgumentException("An asset cannot be both a plant and another cutout.");
         if(SchemaVersion!=1||Id==Guid.Empty||Revision<1||string.IsNullOrWhiteSpace(Name)||Name.Length>200)throw new ArgumentException("Invalid material identity/name.");
         if(!double.IsFinite(WidthMeters)||!double.IsFinite(HeightMeters)||WidthMeters<=0||HeightMeters<=0||WidthMeters>1e5||HeightMeters>1e5)throw new ArgumentException("Texture physical size must be finite and positive (meters).");
         if(!double.IsFinite(Roughness)||!double.IsFinite(Metallic)||Roughness<0||Roughness>1||Metallic<0||Metallic>1)throw new ArgumentException("Roughness/metallic must be in 0..1.");

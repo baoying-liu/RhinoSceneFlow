@@ -34,7 +34,7 @@ internal static class MaterialApi
         "material_catalog_status"=>CatalogService.Get(Id(r,"jobId")),
         "material_catalog_cancel"=>CatalogService.Cancel(Id(r,"jobId")),
         "material_native_preview"=>Preview(r),
-        "material_chat_start"=>MaterialChat.Start(r.GetProperty("conversation").GetString()!,r.TryGetProperty("referenceImages",out var chatRefs)?chatRefs.EnumerateArray().Select(v=>v.GetString()!).ToArray():[],r.TryGetProperty("widthMeters",out var cw)?cw.GetDouble():1,r.TryGetProperty("heightMeters",out var ch)?ch.GetDouble():1,!r.TryGetProperty("reuseSimilar",out var reuse)||reuse.GetBoolean()),
+        "material_chat_start"=>MaterialChat.Start(r.GetProperty("conversation").GetString()!,r.TryGetProperty("referenceImages",out var chatRefs)?chatRefs.EnumerateArray().Select(v=>v.GetString()!).ToArray():[],r.TryGetProperty("widthMeters",out var cw)?cw.GetDouble():1,r.TryGetProperty("heightMeters",out var ch)?ch.GetDouble():1,!r.TryGetProperty("reuseSimilar",out var reuse)||reuse.GetBoolean(),r.TryGetProperty("assetKind",out var ak)?ak.GetString()??"auto":"auto"),
         "material_chat_status"=>MaterialChat.Get(Id(r,"jobId")),
         "material_chat_cancel"=>MaterialChat.Cancel(Id(r,"jobId")),
         "material_unwrap_start"=>UnwrapService.Start(Doc(r),Ids(r,"objects"),Ids(r,"layers"),r.TryGetProperty("method",out var unwrapMethod)?unwrapMethod.GetString()!:"xatlas",r.TryGetProperty("guideId",out _)?Id(r,"guideId"):null),

@@ -1,7 +1,7 @@
 ﻿"""Real ChatKit SDK protocol test with an explicit fixture agent; no model invoked."""
 import base64,json,os,subprocess,socket,sys,time,urllib.request,urllib.error,threading
 from pathlib import Path
-root=Path(__file__).resolve().parents[1];out=root/'artifacts/chatkit-protocol';out.mkdir(exist_ok=True)
+root=Path(__file__).resolve().parents[1];fixture_kind='cutout' if '--cutout' in sys.argv else 'material';out=root/('artifacts/chatkit-protocol' if fixture_kind=='material' else 'artifacts/chatkit-cutout-protocol');out.mkdir(exist_ok=True)
 default_python=(Path.home()/'Library/Application Support/RhinoSceneFlow/chatkit-runtime/bin/python' if sys.platform=='darwin'
                 else Path(os.environ['LOCALAPPDATA'])/'RhinoSceneFlow/chatkit-runtime/Scripts/python.exe')
 python=Path(os.environ.get('RHINOSCENEFLOW_CHATKIT_PYTHON',str(default_python)))
@@ -10,7 +10,7 @@ seen=[]
 def bridge(child):
  for line in child.stdout:
   r=json.loads(line);seen.append(r);method=r['method']
-  result=dict(id='test-job') if method=='turn.start' else dict(id='test-job',status='completed',stage='Fixture complete',reply='Protocol fixture reply; no model invoked.',material='fixture-asset',imagePath=str(image.resolve()))
+  result=dict(id='test-job') if method=='turn.start' else dict(id='test-job',status='completed',stage='Fixture complete',reply='Protocol fixture reply; no model invoked.',imagePath=str(image.resolve()),**{fixture_kind:'fixture-asset'})
   child.stdin.write(json.dumps(dict(id=r['id'],result=result))+'\n');child.stdin.flush()
 def start(secret):
  s=socket.socket();s.bind(('127.0.0.1',0));port=s.getsockname()[1];s.close()

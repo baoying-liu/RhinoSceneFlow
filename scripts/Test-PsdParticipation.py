@@ -21,6 +21,9 @@ psd.append(PixelLayer.frompil(overlay,psd,'Facade'))
 depth=np.zeros((72,96,4),dtype=np.uint8);depth[:,:,:3]=np.arange(96,dtype=np.uint8)[None,:,None]*2;depth[:,:,3]=255
 hidden=PixelLayer.frompil(Image.fromarray(depth),psd,'Depth');hidden.visible=False;psd.append(hidden)
 color=PixelLayer.frompil(Image.new('RGBA',(96,72),'#2187df'),psd,'Material colors');color.visible=False;psd.append(color)
+beam=Image.new('RGBA',(96,72));beam.paste((255,185,92,128),(62,12,87,32))
+lights=PixelLayer.frompil(beam,psd,'Rhino Lights');lights.visible=False
+lights.blend_mode=BlendMode.SCREEN;psd.append(lights)
 psd.save(out/'source.psd');project.prepare(out)
 doc=project.read_json(out/'document.json');rows=doc['layers'];by_name={l['name']:l['id'] for l in rows}
 source_hash=hashlib.sha256((out/'source.psd').read_bytes()).hexdigest()
@@ -37,9 +40,20 @@ default=psd_guides.settings(rows,base)
 assert all(l['participates']==l['effectiveVisible'] for l in default)
 normal,info=prepare('default',{});assert not info['guides']
 assert np.array_equal(canonical,np.array(Image.open(normal/'base.png')))
-on={by_name['Depth']:True}
+assert next(r for r in default if r['name']=='Rhino Lights')['role']=='reference'
+on={by_name['Depth']:True,by_name['Rhino Lights']:True}
 guides,ginfo=prepare('depth-enabled',dict(layerParticipation=on))
-assert [g['kind'] for g in ginfo['guides']]==['depth']
+assert [g['kind'] for g in ginfo['guides']]==['depth','lights']
+light_info=ginfo['guides'][1]
+assert light_info['layers']==[dict(id=by_name['Rhino Lights'],name='Rhino Lights')]
+sheet=Image.open(guides/'psd-guides.png')
+left,top,right,bottom=light_info['imageBounds']
+def light_pixel(x,y):
+    return sheet.getpixel((left+(right-left)*x//96,top+(bottom-top)*y//72))
+assert light_pixel(70,25)[0]>light_pixel(70,25)[2]
+assert light_pixel(10,10)==sheet.getpixel((left-1,top-1))
+_, disabled_lights=prepare('lights-disabled',dict(layerParticipation={**on,by_name['Rhino Lights']:False}))
+assert [g['kind'] for g in disabled_lights['guides']]==['depth']
 assert np.array_equal(np.array(Image.open(guides/'base.png')),canonical)
 assert np.array_equal(np.array(Image.open(guides/'mask.png')),np.array(Image.open(normal/'mask.png')))
 assert len(np.unique(np.asarray(Image.open(guides/'psd-guides.png'))))>60
@@ -80,7 +94,7 @@ async def raster(job,operation,folder):{'prepare':board_render.prepare,'finish':
 api.raster=raster
 async def checks():
     plan=await api.preflight(bid,child['id'],dict(revision=store.read(bid)['revision'],stage='whole'))
-    assert set(plan['images'])=={'input','context','mask','guides'} and plan['guides'][0]['kind']=='depth'
+    assert set(plan['images'])=={'input','context','mask','guides'} and [g['kind'] for g in plan['guides']]==['depth','lights']
     folder=out/'model-contract';folder.mkdir();s=api.generation_snapshot(bid,child['id']);project.write_json(folder/'snapshot.json',s)
     task=dict(id=uuid.uuid4().hex,board=bid,node=child['id'],stage='whole',status='queued');job=dict(id=uuid.uuid4().hex,status='running')
     await api.work(job,folder,task,s)
@@ -88,10 +102,11 @@ async def checks():
     assert len(calls)==1 and Path(calls[0]['images'][-1]).name=='psd-guides.png'
     assert 'Image 4 is the PSD CHANNEL GUIDE SHEET' in calls[0]['brief']
     assert 'Image 4 is a numbered REFERENCE SHEET' not in calls[0]['brief']
+    assert 'Rhino Lights shows the color, footprint and falloff' in calls[0]['brief']
     assert len(calls[0]['images'])==4
     # A generated parent must not reacquire the original coarse PSD channels.
     grandchild=store.branch(bid,child['id']);assert 'psd' not in api.generation_snapshot(bid,grandchild['id'])
 asyncio.run(checks())
-report=dict(defaultsMatchVisibility=True,hiddenParentGate=True,hiddenDepthActuallyAttached=True,canonicalAndMaskUnchanged=True,disabledVisiblePixelsExact=True,sourcePsdUnchanged=True,allOffRejected=True,attachmentNumbering=True,coarseGuidesNotReapplied=True,syntheticImageCalls=len(calls),realModelCalls=0,folder=str(out))
+report=dict(defaultsMatchVisibility=True,hiddenParentGate=True,hiddenDepthActuallyAttached=True,rhinoLightGuideAttached=True,canonicalAndMaskUnchanged=True,disabledVisiblePixelsExact=True,sourcePsdUnchanged=True,allOffRejected=True,attachmentNumbering=True,coarseGuidesNotReapplied=True,syntheticImageCalls=len(calls),realModelCalls=0,folder=str(out))
 project.write_json(out/'verified.json',report);project.write_json(out/'recorded-image-request.json',calls)
 print(json.dumps(report))

@@ -52,7 +52,7 @@ public static class McpApi
                 case "selection_material_update":
                     response=SelectionProperties.Modify(Document(r),r.GetProperty("objects").EnumerateArray().Select(v=>Guid.Parse(v.GetString()!)).ToArray(),r.TryGetProperty("scope",out var ps)?ps.GetString()!:"material",r.TryGetProperty("name",out var pn)?pn.GetString():null,r.TryGetProperty("roughness",out var pr)?pr.GetDouble():null,r.TryGetProperty("metallic",out var pm)?pm.GetDouble():null,r.TryGetProperty("widthMeters",out var pw)?pw.GetDouble():null,r.TryGetProperty("heightMeters",out var ph)?ph.GetDouble():null,r.TryGetProperty("emission",out var pe)?JsonSerializer.Deserialize<EmissionSettings>(pe.GetRawText(),MaterialLibrary.Json):null);break;
                 case "describe":
-                    response = new { name = "RhinoSceneFlow", version = typeof(McpApi).Assembly.GetName().Version!.ToString(3), transport = "Rhino-MCP-Platform.run_python",materialLibrary=MaterialApi.Contract,plants=PlantApi.Operations,
+                    response = new { name = "RhinoSceneFlow", version = typeof(McpApi).Assembly.GetName().Version!.ToString(3), transport = "Rhino-MCP-Platform.run_python",materialLibrary=MaterialApi.Contract,plants=PlantApi.Operations,cutouts=PlantApi.CutoutOperations,
                         entryPoint = "RhinoSceneFlow.Plugin.McpApi.Execute(string)",
                         operations = new object[] {
                             new {name="release_status",required=Array.Empty<string>(),parameters="Read-only deployment target, version, update state; sandbox never installs into standard Rhino",output="Release state"},
@@ -193,7 +193,7 @@ public static class McpApi
                         r.TryGetProperty("viewportId", out var viewport) ? Guid.Parse(viewport.GetString()!) : null);
                     break;
                 default:
-                    if(operation.StartsWith("plant_",StringComparison.Ordinal)){response=PlantApi.Execute(operation,r);break;}
+                    if(operation.StartsWith("plant_",StringComparison.Ordinal)||operation.StartsWith("cutout_",StringComparison.Ordinal)){response=PlantApi.Execute(operation,r);break;}
                     if(operation.StartsWith("material_",StringComparison.Ordinal)){response=MaterialApi.Execute(operation,r);break;}
                     throw new ApiException("unsupported_operation", "Use describe to discover operations.");
             }

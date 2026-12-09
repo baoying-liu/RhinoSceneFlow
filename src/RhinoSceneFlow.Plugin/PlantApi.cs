@@ -5,6 +5,7 @@ using RhinoSceneFlow.Core;
 namespace RhinoSceneFlow.Plugin;
 internal static class PlantApi
 {
+    internal static readonly string[] CutoutOperations=["cutout_library","cutout_import","cutout_place","cutout_instances"];
     private static Guid Id(JsonElement r,string key="assetId")=>Guid.Parse(r.GetProperty(key).GetString()!);
     private static T Read<T>(JsonElement r,string key)=>JsonSerializer.Deserialize<T>(r.GetProperty(key).GetRawText(),MaterialLibrary.Json)!;
     private static double Number(JsonElement r,string key,double fallback)=>r.TryGetProperty(key,out var v)?v.GetDouble():fallback;
@@ -14,6 +15,10 @@ internal static class PlantApi
     internal static readonly string[] Operations=["plant_edit_transform","plant_edit_cancel","plant_edit_pick","plant_loose_update","plant_list_select","plant_group_manage","plant_edit_enter","plant_edit_exit","plant_edit_status","plant_individual_update","plant_ui_settings","plant_localize_names","plant_catalog_localize","plant_group_create","plant_group_update","plant_group_state","plant_group_list","plant_group_manual","plant_library","plant_import","plant_update","plant_select","plant_place","plant_scatter","plant_settings","plant_instances","plant_organize"];
     internal static object Execute(string op,JsonElement r)=>op switch
     {
+        "cutout_library"=>new{directory=PlantService.Cutouts.Root,assets=PlantService.Cutouts.List().Where(a=>!r.TryGetProperty("kind",out var kind)||a.Cutout?.Kind==kind.GetString()).ToArray()},
+        "cutout_import"=>PlantService.Import(Read<MaterialAsset>(r,"asset"),r.GetProperty("path").GetString()!,cutout:true),
+        "cutout_place"=>new{objects=PlantService.Place(Doc(r),Id(r),Points(r),minScale:Number(r,"scale",1),maxScale:Number(r,"scale",1),mirror:r.TryGetProperty("mirror",out var reflect)&&reflect.GetBoolean(),cutout:true)},
+        "cutout_instances"=>Instances(Doc(r),cutouts:true),
         "plant_edit_transform"=>EditTransform(Doc(r),r),
         "plant_edit_cancel"=>CancelEdit(),
         "plant_edit_pick"=>Pick(Doc(r),r),
@@ -28,10 +33,10 @@ internal static class PlantApi
         "plant_import"=>PlantService.Import(Read<MaterialAsset>(r,"asset"),r.GetProperty("path").GetString()!),
         "plant_update"=>PlantService.Library.Update(Read<MaterialAsset>(r,"asset")),
         "plant_select"=>Select(Doc(r),Id(r)),
-        "plant_place"=>new{objects=PlantService.Place(Doc(r),Id(r),Read<double[][]>(r,"points").Select(p=>p.Length==3?new Point3d(p[0],p[1],p[2]):throw new ArgumentException("points: [[x,y,z]] document units")).ToArray(),Int(r,"seed",42),Number(r,"minScale",1),Number(r,"maxScale",1),Mirror(r))},
+        "plant_place"=>new{objects=PlantService.Place(Doc(r),Id(r),Points(r),Int(r,"seed",42),Number(r,"minScale",1),Number(r,"maxScale",1),Mirror(r))},
         "plant_scatter"=>PlantService.Scatter(Doc(r),Id(r),Id(r,"surfaceId"),Int(r,"count",20),Number(r,"spacingMeters",1),Int(r,"seed",42),Number(r,"minScale",.85),Number(r,"maxScale",1.15),Mirror(r)),
         "plant_settings"=>Settings(r),
-        "plant_instances"=>new{objects=PlantService.Drawables(Doc(r),Doc(r).Views.ActiveView.ActiveViewport).Select(o=>new{id=o.Billboard.Id,owner=o.Object.Id,manual=o.Manual,position=o.Billboard.GroundAnchor,displayPosition=o.Billboard.Anchor,heightMeters=o.Billboard.TreeHeight*RhinoMath.UnitScale(Doc(r).ModelUnitSystem,UnitSystem.Meters),orientation=o.Billboard.IsPlan?"plan":"elevation",scaleWidth=o.Billboard.Width}).ToArray()},
+        "plant_instances"=>Instances(Doc(r),cutouts:false),
         "plant_organize"=>CatalogService.Organize(true),
         "plant_ui_settings"=>Preferences(r),
         "plant_catalog_localize"=>new{job=CatalogService.LocalizeAssets(true)},
@@ -43,6 +48,15 @@ internal static class PlantApi
         "plant_group_list"=>new{groups=PlantGroups.Objects(Doc(r)).Select(o=>PlantGroups.State(Doc(r),o.Id)).ToArray()},
         _=>throw new ArgumentException("未知植物操作。")
     };
+    private static Point3d[] Points(JsonElement r)=>Read<double[][]>(r,"points").Select(p=>p.Length==3?new Point3d(p[0],p[1],p[2]):throw new ArgumentException("points: [[x,y,z]] document units")).ToArray();
+    private static object Instances(RhinoDoc doc,bool cutouts)
+    {
+        double units=RhinoMath.UnitScale(doc.ModelUnitSystem,UnitSystem.Meters);
+        return new{objects=PlantService.Drawables(doc,doc.Views.ActiveView.ActiveViewport).Where(o=>(o.Billboard.Kind!="plant")==cutouts)
+            .Select(o=>new{id=o.Billboard.Id,owner=o.Object.Id,assetId=o.Billboard.AssetId,kind=o.Billboard.Kind,manual=o.Manual,
+                position=o.Billboard.GroundAnchor,displayPosition=o.Billboard.Anchor,heightMeters=o.Billboard.TreeHeight*units,
+                orientation=cutouts?"camera":o.Billboard.IsPlan?"plan":"elevation",scaleWidth=o.Billboard.Width}).ToArray()};
+    }
     private static object CancelEdit(){PlantEditing.Cancel();return PlantEditing.State();}
     private static object EditTransform(RhinoDoc doc,JsonElement r)
     {

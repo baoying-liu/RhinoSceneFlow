@@ -948,3 +948,8 @@ Updated office B `1cee488700ad42f59492743cc4a2a3fe` through manager MCP 19540. B
 # 2026-11-16 — Emission development build 0.23.4
 
 Office B channel `1cee488700ad42f59492743cc4a2a3fe`, manager MCP19540: final build/test job `9f70f9bc40d144a89d1b9e4208f00a72` succeeded, live PID44936, deployment `20261116-193910-3dc26e4f0ecd4a34bfd680f9f5594e82`. Original Rhino MCP Platform reopened the saved emission demonstration and exported four independently decoded PSD variants. The owned model is saved at `artifacts/rhino-B/emission0234/Emission-Demonstration.3dm`. See Validation.md and Emission.md for evidence and limits. No production installation, release feed, public release or real AI generation changed. No user mouse control was used.
+## 2026-12-07 · 人物、其他素材和灯光
+
+公司 B 通道管理 MCP 已连接。`build_test` 任务 `fa7c99554d2d45aaba3069b02a12139f` 完成编译和部署准备，启动 `RegistryLauncher.exe` 时返回 Windows「Access is denied」。随后确认安装目录中找不到该文件，未获得 Rhino PID 或原厂 Platform 会话。保留任务记录，待沙盒启动器恢复后可运行 `scripts/Test-CutoutsLightingRhino.py`，再用 `scripts/Verify-CutoutsLightingPsd.py` 检查实际导出。
+
+同日复查：0.11.4 MSI 的缺失文件修复和完整修复都返回 0，但日志显示启动器组件请求和执行状态均为 `Null`。校验本地原始副本与 MSI 文件记录一致后补回原路径，文件 SHA-256 为 `B97CA9B34F1F56DFABE20777472B52A6111D0DFD3AE969B0BC332D2FF459D02A`。B 任务 `96fea82fd37f4bf69928b5d2560bb471` 再次编译成功；2026-12-07 12:22:30 EST 启动返回「Access is denied」，文件再次消失。同期可读的 Falcon、Code Integrity、AppLocker 和 Defender 日志没有该文件的记录，需由公司终端管理员核对隔离及执行拦截记录。任务回执在 `artifacts/rhino-B/cutouts-lighting/repair-job-result.json`。

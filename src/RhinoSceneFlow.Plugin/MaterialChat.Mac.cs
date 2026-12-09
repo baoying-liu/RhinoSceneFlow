@@ -21,9 +21,9 @@ internal sealed class MaterialChatView : Panel
     internal string State{get;private set;}="尚未启动";
     internal string? Theme{get;private set;}
 
-    internal MaterialChatView(uint doc,Func<(double,double)> size,Action<Guid> startedJob,Func<bool>? reuse=null)
+    internal MaterialChatView(uint doc,Func<(double,double)> size,Action<Guid> startedJob,Func<bool>? reuse=null,Func<string>? assetKind=null)
     {
-        createHost=()=>new(doc,size,startedJob,reuse);
+        createHost=()=>new(doc,size,startedJob,reuse,assetKind);
         var layout=Ui.Layout();
         layout.AddRow(detail);
         layout.AddRow(openSettings);

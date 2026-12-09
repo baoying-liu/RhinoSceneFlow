@@ -5,14 +5,17 @@ namespace RhinoSceneFlow.Core;
 public sealed class PlantOccluders
 {
     private readonly DMesh3 mesh=new();private readonly DMeshAABBTree3? tree;private readonly Vec3 origin;
-    public PlantOccluders(IEnumerable<WorldTriangle> triangles,Vec3 origin,CancellationToken token=default)
+    private readonly List<WorldTriangle>? surfaces;
+    public PlantOccluders(IEnumerable<WorldTriangle> triangles,Vec3 origin,CancellationToken token=default,bool retainSurfaces=false)
     {
         this.origin=origin;
+        if(retainSurfaces)surfaces=[];
         foreach(var t in triangles)
         {
             token.ThrowIfCancellationRequested();var a=G(t.A-origin);var b=G(t.B-origin);var c=G(t.C-origin);
             if((b-a).Cross(c-a).LengthSquared<1e-24)continue;
-            int ia=mesh.AppendVertex(a),ib=mesh.AppendVertex(b),ic=mesh.AppendVertex(c);mesh.AppendTriangle(ia,ib,ic);
+            int ia=mesh.AppendVertex(a),ib=mesh.AppendVertex(b),ic=mesh.AppendVertex(c);
+            if(mesh.AppendTriangle(ia,ib,ic)>=0)surfaces?.Add(t);
         }
         if(mesh.TriangleCount>0)tree=new(mesh,true);
     }
@@ -21,6 +24,26 @@ public sealed class PlantOccluders
     {
         if(tree==null)return double.PositiveInfinity;var ray=new Ray3d(G(point-origin),G(direction));int id=tree.FindNearestHitTriangle(ray,length);
         return id<0?double.PositiveInfinity:MeshQueries.TriangleIntersection(mesh,id,ray).RayParameter;
+    }
+    internal bool TryHit(Vec3 point,Vec3 direction,double length,out double distance,out Vec3 normal,out bool receives)
+    {
+        distance=double.PositiveInfinity;normal=default;receives=false;
+        if(tree==null||surfaces==null)return false;
+        var ray=new Ray3d(G(point-origin),G(direction));
+        int id=tree.FindNearestHitTriangle(ray,length);
+        if(id<0)return false;
+        var hit=MeshQueries.TriangleIntersection(mesh,id,ray);
+        var triangle=surfaces[id];
+        var n=mesh.GetTriNormal(id);
+        normal=new(n.x,n.y,n.z);
+        if(triangle.NA is Vec3 a&&triangle.NB is Vec3 b&&triangle.NC is Vec3 c)
+        {
+            var bary=hit.TriangleBaryCoords;
+            var smooth=a*bary.x+b*bary.y+c*bary.z;
+            if(smooth.Length>1e-12)normal=smooth.Unit*(smooth.Dot(normal)<0?-1:1);
+        }
+        distance=hit.RayParameter;receives=triangle.ReceivesShadows;
+        return true;
     }
 }
 
@@ -33,7 +56,8 @@ public static class PlantRasterizer
         var keys=ordered.Select(v=>grouping=="all"?"all":grouping=="species"?v.p.Species:v.p.Id).Distinct().ToArray();
         if(keys.Length==0)keys=["empty"];
         var species=keys.Select(k=>ordered.FirstOrDefault(v=>(grouping=="all"?"all":grouping=="species"?v.p.Species:v.p.Id)==k).p?.Species??"").ToArray();
-        var groups=keys.Select((k,i)=>new ColorGroup(grouping=="all"?"全部植物":grouping=="species"?species[i]:ordered.First(v=>v.p.Id==k).p.Name,new(0,0,0))).ToArray();
+        string mergedName=plants.Any(p=>p.Kind!="plant")?"All entourage":"全部植物";
+        var groups=keys.Select((k,i)=>new ColorGroup(grouping=="all"?mergedName:grouping=="species"?species[i]:ordered.First(v=>v.p.Id==k).p.Name,new(0,0,0))).ToArray();
         if(plants.Count==0)groups=[new("植物",new(0,0,0))];
         var map=plants.Select(p=>Array.IndexOf(keys,grouping=="all"?"all":grouping=="species"?p.Species:p.Id)).ToArray();return(groups,species,map);
     }

@@ -32,6 +32,7 @@ public sealed class BillboardSettings
 }
 public sealed record PlantBillboard(string Id,string Species,string Name,Vec3 Anchor,double Width,double Height,double AnchorU,double AnchorV,bool Mirror,RgbaTexture Image)
 {
+    public string Kind{get;init;}="plant";
     public bool IsPlan{get;init;}
     public Guid AssetId{get;init;}
     public double PhysicalHeight{get;init;}
@@ -43,6 +44,7 @@ public sealed record PlantBillboard(string Id,string Species,string Name,Vec3 An
     public (Vec3 Right,Vec3 Up) Axes(CameraProjection camera,BillboardSettings settings)
     {
         settings.Validate();var offset=camera.Origin-Anchor;var back=camera.Parallel||offset.Length<1e-9?camera.Back:offset.Unit;
+        if(Kind!="plant")return(camera.Right,camera.Up);
         if(IsPlan)return(new Vec3(1,0,0),new Vec3(0,1,0));
         var flat=new Vec3(back.X,back.Y,0);var right=flat.Length>1e-9?new Vec3(0,0,1).Cross(flat).Unit:camera.Right;
         var up=new Vec3(0,0,1);
