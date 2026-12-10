@@ -1,10 +1,10 @@
 # SceneFlow for Rhino 8
 
-**Public preview · 0.23.4 · Windows x64 · Rhino 8.34+ / .NET 8**
+**Public preview · 0.23.5 · Windows x64 · Rhino 8.34+ / .NET 8**
 
 AI assets → physical-scale materials and UV → planting → layered PSD → AI postproduction.
 
-[Download the preview](https://github.com/baoying-liu/RhinoSceneFlow/releases/tag/v0.23.4) · [Installation guide](docs/Getting-Started.md) · [Report an issue](https://github.com/baoying-liu/RhinoSceneFlow/issues)
+[Download the preview](https://github.com/baoying-liu/RhinoSceneFlow/releases/tag/v0.23.5) · [Installation guide](docs/Getting-Started.md) · [Report an issue](https://github.com/baoying-liu/RhinoSceneFlow/issues)
 
 ## Videos
 
@@ -27,6 +27,8 @@ Click a preview to watch, or browse the [RhinoSceneFlow playlist](https://www.yo
   plants, Arctic display mode, depth and emission channels with optional bloom.
 - **Web studio:** PSD import, list/canvas views, traceable child images,
   annotations, references, PhotoCraft editing reference layers and HD processing.
+  Choose GPT Image or Nano Banana 3 for each render. Nano Banana 3 can generate
+  4K images and optional layered PSD, depth, normal and segmentation outputs.
 
 ## Installation
 
@@ -35,10 +37,11 @@ Run **`RhinoSceneFlow`** in Rhino to open the dockable tools.
 Download the **EXE from Releases**, rather than GitHub's source ZIP, for installation.
 The installer targets standard Rhino 8 for the current Windows user; it does not install
 into RhinoDevSandbox B. Python/image runtimes and original McNeel MCP are bundled.
-AI requires a separately installed Codex CLI, your own supported sign-in and image access.
+GPT Image uses the Codex CLI and your own supported sign-in. Nano Banana 3
+uses a Gemini API key configured in SceneFlow settings.
 
 This is an **unsigned public preview**, not a stable production release. Clean-machine
-installation, repair, uninstall, cross-version upgrade and new-recipient authorization
+installation, repair, uninstall and new-recipient authorization
 remain unverified. Automatic update installation is disabled. Back up user work and
 read the [installation guide and limitations](docs/Getting-Started.md).
 

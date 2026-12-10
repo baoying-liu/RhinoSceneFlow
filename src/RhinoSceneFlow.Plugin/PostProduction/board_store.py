@@ -9,7 +9,8 @@ import board_layout as layout
 ASSET = re.compile(r'^[a-f0-9]{64}(?:-preview)?\.(?:png|jpg|webp|psd)$')
 PRESETS = {'faithful':(20,5), 'detail':(65,15), 'concept':(80,55)}
 DEFAULTS = dict(generationStage='whole',editScope='auto',prompt='', preset='detail', detail=65, freedom=15, blend=100, edgeGuard=1,
-                tileSize=1024, overlap=128, outputSize=2048, roles={},layerParticipation={},referencePurpose='general')
+                tileSize=1024, overlap=128, outputSize=2048, roles={},layerParticipation={},referencePurpose='general',
+                renderProvider='default', nanoSize=4096, nanoThinking='minimal', nanoPasses=[])
 
 def ident(value):
     try:
@@ -37,6 +38,12 @@ def params(value):
     from project import tiles
     tiles(1,1,result['tileSize'],result['overlap'])
     if result['outputSize'] not in (1024,2048,4096):raise ValueError('Output size: 1024, 2048 or 4096')
+    if result['renderProvider'] not in ('default','gpt','nano'):raise ValueError('Unknown render provider')
+    if result['nanoSize'] not in (1024,2048,4096) or result['nanoThinking'] not in ('minimal','medium','high'):
+        raise ValueError('Invalid Nano Banana image size or thinking level')
+    passes=result['nanoPasses']
+    if not isinstance(passes,list) or len(passes)>4 or any(v not in ('psd','depth','normals','segmentation') for v in passes) or len(set(passes))!=len(passes):
+        raise ValueError('Invalid Nano Banana outputs')
     return result
 
 def annotations(values):

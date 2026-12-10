@@ -9,16 +9,15 @@ Both are in the [RhinoSceneFlow playlist](https://www.youtube.com/playlist?list=
 
 - Windows x64, licensed Rhino **8.34 or later in the Rhino 8 series**, .NET 8 host.
 - Save your work and close standard Rhino before install, repair, upgrade or uninstall.
-- AI features require Internet, a separately installed supported Codex CLI, your own
-  ChatGPT sign-in and account access/quota for image generation. SceneFlow does not
-  include an AI subscription or promise image access for every account.
+- AI features require Internet. GPT Image uses a supported Codex CLI and your own
+  ChatGPT sign-in. Nano Banana 3 uses your own Gemini API project, key and billing.
 - No global Python installation is required. Private Python and image dependencies
   are included. Original McNeel Rhino MCP Platform 0.3.0 is bundled; compatible
   installed versions are reused. If WebView2 is missing, its bootstrapper needs Internet.
 
 ## Install
 
-1. Download `SceneFlow-Setup-0.23.4-win-x64.exe` and `SHA256SUMS.txt` from
+1. Download `SceneFlow-Setup-0.23.5-win-x64.exe` and `SHA256SUMS.txt` from
    [Releases](https://github.com/baoying-liu/RhinoSceneFlow/releases).
    Verify the downloaded file with PowerShell `Get-FileHash -Algorithm SHA256`.
    This preview is unsigned; its publisher is not yet verified by Windows.
@@ -36,9 +35,11 @@ Both are in the [RhinoSceneFlow playlist](https://www.youtube.com/playlist?list=
    sign-in, then run **Check environment and sign-in** again.
    A successful check confirms local prerequisites and sign-in, not image quota.
 
-The Web workbench shares the same local Codex authorization; no separate sign-in
-is required. Image access, quota and network availability still depend on your
-account and service provider.
+For Nano Banana 3, open **Settings → Connections and updates**. Under
+**Nano Banana 3 · Gemini API Key**, use **Get a key in Google AI Studio**, then
+paste the key in the masked field and select **Save API key securely**.
+The default renderer is shared with AI Studio. Each image draft can inherit that
+default or choose a renderer for its own generation.
 
 ## First workflow
 

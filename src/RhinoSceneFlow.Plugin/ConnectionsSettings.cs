@@ -9,6 +9,8 @@ internal sealed class ConnectionsSettings : Panel
     private readonly UiLabel environment = ToolUi.Note(""), account = ToolUi.Note(""), update = ToolUi.Note(""), error = ToolUi.Note("");
     private readonly UiCheckBox automatic = new();
     private readonly UiButton login, device, check, download, install;
+    private readonly DropDown renderer = new();
+    private bool syncingRenderer;
     private readonly UITimer timer = new() { Interval = 1 };
     private string T(string zh, string en) => PluginPreferences.Load().ResolvedLanguage == "en" ? en : zh;
     internal ConnectionsSettings()
@@ -26,6 +28,45 @@ internal sealed class ConnectionsSettings : Panel
         content.AddRow(Ui.Button(T("取消登录", "Cancel sign-in"), ConnectionService.CancelLogin));
         content.AddRow(Ui.Button(T("安装 Codex 说明", "Codex installation guide"), () => Open("https://developers.openai.com/codex/cli/")));
         content.AddRow(ToolUi.Note(T("使用本机 Codex 的正式授权；不读取 ChatGPT 桌面登录缓存。登录成功不保证生图权限或剩余额度。", "Uses supported local Codex authorization; never reads ChatGPT desktop credentials. Sign-in does not guarantee image access or remaining quota.")));
+        content.AddRow(ToolUi.Heading(T("默认 AI 渲染器", "Default AI renderer")));
+        renderer.DataStore = new[] { "GPT Image", "Nano Banana 3" };
+        renderer.SelectedIndex = RenderProviderPreference.Read() == "nano" ? 1 : 0;
+        renderer.SelectedIndexChanged += (_, _) =>
+        {
+            if (syncingRenderer || renderer.SelectedIndex < 0) return;
+            try { RenderProviderPreference.Write(renderer.SelectedIndex == 1 ? "nano" : "gpt"); }
+            catch (Exception e) { error.Text = e.Message; }
+        };
+        content.AddRow(renderer);
+        content.AddRow(ToolUi.Note(T("与 AI Studio 共用。单次生成可在工作台单独选择。", "Shared with AI Studio. Individual jobs can choose a different renderer.")));
+        content.AddRow(ToolUi.Heading("Nano Banana 3 · Gemini API Key"));
+        var keyStatus = ToolUi.Note(GeminiCredential.Exists()
+            ? T("已保存到本机凭据存储。", "Saved in this computer’s credential store.")
+            : T("还没有保存 Key。", "No key saved."));
+        var keyInput = new PasswordBox();
+        var saveKey = Ui.Button(T("加密保存 Key", "Save API key securely"), () =>
+        {
+            try
+            {
+                GeminiCredential.Save(keyInput.Text.Trim());
+                keyInput.Text = "";
+                keyStatus.Text = T("已保存到本机凭据存储。", "Saved in this computer’s credential store.");
+            }
+            catch (ArgumentException)
+            {
+                keyStatus.Text = T("请输入不含空格的 API Key。", "Enter a Gemini API key without spaces.");
+            }
+            catch (Exception)
+            {
+                keyStatus.Text = T("本机凭据存储未能保存这个 Key。", "Could not save the key in this computer’s credential store.");
+            }
+        });
+        saveKey.Enabled = false;
+        keyInput.TextChanged += (_, _) => saveKey.Enabled = !string.IsNullOrWhiteSpace(keyInput.Text);
+        content.AddRow(keyStatus);
+        content.AddRow(keyInput);
+        content.AddRow(saveKey);
+        content.AddRow(Ui.Button(T("在 Google AI Studio 获取 Key", "Get a key in Google AI Studio"), () => Open("https://aistudio.google.com/api-keys")));
         content.AddRow(ToolUi.Heading(T("Rhino MCP", "Rhino MCP")));
         content.AddRow(ToolUi.Note(T("依赖 McNeel 原厂 Rhino MCP Platform。先安装并启动 Platform，再按官方说明把客户端连接到它的实际地址。沙盒管理端口不是发布版 MCP 地址。", "Requires McNeel's original Rhino MCP Platform. Install and start Platform, then connect your client to its actual address using the official guide. Sandbox management ports are not production MCP addresses.")));
         content.AddRow(Ui.Button(T("原厂 MCP 配置说明", "Official MCP configuration guide"), () => Open("https://mcneel.github.io/RhinoAI/docs/getting-started/")));
@@ -62,6 +103,13 @@ internal sealed class ConnectionsSettings : Panel
     private void Refresh()
     {
         if (IsDisposed) return;
+        syncingRenderer = true;
+        try
+        {
+            var selection = RenderProviderPreference.Read() == "nano" ? 1 : 0;
+            if (renderer.SelectedIndex != selection) renderer.SelectedIndex = selection;
+        }
+        finally { syncingRenderer = false; }
         using var state = System.Text.Json.JsonDocument.Parse(System.Text.Json.JsonSerializer.Serialize(ConnectionService.Inspect()));
         bool Flag(string name) => state.RootElement.GetProperty(name).GetBoolean();
         string Yes(bool value) => value ? T("就绪", "Ready") : T("未就绪", "Not ready");

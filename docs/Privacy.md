@@ -10,6 +10,10 @@ project information. Do not attach them to public issues without reviewing them.
   and research services. Selected images, descriptions, references and other task
   inputs may be sent to those services when the corresponding action is requested.
   Account login and image access use the user's own supported Codex sign-in flow.
+- Selecting Nano Banana 3 sends the task's selected images, references and
+  instructions to the Google Gemini API. The user's Gemini API key is stored
+  locally using Windows current-user encryption or the macOS login Keychain.
+  See the [Gemini API terms](https://ai.google.dev/gemini-api/terms).
 - Opening asset chat loads the ChatKit browser component from OpenAI's CDN.
   Authentication can contact the provider's login servers. See
   [OpenAI privacy information](https://openai.com/policies/privacy-policy/).

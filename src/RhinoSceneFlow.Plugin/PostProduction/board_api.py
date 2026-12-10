@@ -8,6 +8,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from board_store import Store, ident, params
 from project import read_json, write_json
+from render_provider import preferred_provider
 
 HERE=Path(__file__).resolve().parent
 
@@ -19,6 +20,12 @@ class BoardApi:
             self.check(job)
             code,_,error=await self.api['run_process'](job,[sys.executable,'-I','-X','utf8',str(HERE/'board_render.py'),operation,str(folder)],timeout=600,directory=folder)
             if code:raise ValueError(error.strip().splitlines()[-1][-400:] if error.strip() else 'Image worker failed')
+    async def nano(self,job,operation,folder):
+        self.check(job)
+        code,_,error=await self.api['run_process'](job,[sys.executable,'-I','-X','utf8',str(HERE/'nano_render.py'),operation,str(folder)],timeout=1300,directory=folder)
+        self.check(job)
+        if code:
+            raise ValueError(error.strip().splitlines()[-1][-400:] if error.strip() else 'Nano Banana worker failed')
     def check(self,job):
         if job['status']=='cancelled':raise asyncio.CancelledError()
     def cancel(self,id):
@@ -115,6 +122,8 @@ class BoardApi:
         b=self.store.read(id);target=self.node(b,node)
         if target.get('original') or target.get('deleted') or target.get('archived'):raise ValueError('Choose an active generated-image draft')
         snapshot=self.snapshot(id,node);n=snapshot['node'];parent,notes=self.store.effective(b,target)
+        provider=n['params'].get('renderProvider','default')
+        snapshot['provider']=preferred_provider() if provider=='default' else provider
         if not parent or parent.get('pending'):raise ValueError('A completed input image is required')
         snapshot['inputVersion']=self.store.pixel_snapshot(parent);snapshot['inputNotes']=notes
         snapshot['inputName']=parent['name']
@@ -145,15 +154,20 @@ class BoardApi:
             if prepared.get('guides'):images['guides']=self.store.put_asset(id,folder/'psd-guides.png')
             job.update(status='completed',stage='Input preview ready')
             actual_input=self.prepared_input(s,folder) if stage=='whole' else s['inputVersion']
-            ratio=s['node']['params']['outputSize']/max(actual_input['width'],actual_input['height']) if stage=='detail' else 1
+            ratio=1
+            if stage=='detail' or s['provider']=='nano':
+                size=s['node']['params']['outputSize' if stage=='detail' else 'nanoSize']
+                ratio=size/max(actual_input['width'],actual_input['height'])
             output=dict(width=max(1,round(actual_input['width']*ratio)),height=max(1,round(actual_input['height']*ratio)))
-            return dict(guides=prepared.get('guides',[]),output=output,node=node,revision=s['revision'],stage=stage,input={**actual_input,'name':s['inputName']},scope=prepared.get('scope'),sourceAdjusted=prepared.get('sourceAdjusted',False),notes=s['inputNotes'],images=images,
+            return dict(guides=prepared.get('guides',[]),output=output,node=node,revision=s['revision'],stage=stage,provider=s['provider'],input={**actual_input,'name':s['inputName']},scope=prepared.get('scope'),sourceAdjusted=prepared.get('sourceAdjusted',False),notes=s['inputNotes'],images=images,
                 annotations=s['node']['annotations'] if stage=='whole' else [],references=[dict(id=r['node']['id'],name=r['node']['name'],clip=r['clip'],editingReference=r.get('editingReference',False)) for r in s['references']] if stage=='whole' else [],
                 editablePixels=prepared.get('editablePixels'),totalPixels=prepared.get('totalPixels'),ready=stage=='detail' or bool(s['node']['params']['prompt'].strip() or s['node']['annotations'] or s['references']),stale=self.store.read(id)['revision']!=s['revision'])
         except BaseException:
             job.update(status='failed',stage='Input check failed');raise
     def validate_stage(self,s,stage):
         if stage not in ('whole','detail'):raise ValueError('stage: whole | detail')
+        if stage=='detail' and s.get('provider')=='nano':
+            raise ValueError('Choose Whole image for Nano Banana native high-resolution output')
         if stage=='whole' and s['node']['params'].get('editScope')=='local' and not any(a['kind']=='edit' and (a.get('raster') or a.get('closed') and len(a.get('points',[]))>=3) and a.get('enabled',True) for a in s['node']['annotations']):
             raise ValueError('Local editing requires a closed edit region inside the context frame')
         if stage=='detail':
@@ -170,10 +184,13 @@ class BoardApi:
         if target.get('locked') and not target.get('inputChanged'):raise ValueError('Unlock this image before updating')
         self.store.check_capacity(target)
         snapshot=self.generation_snapshot(id,node);n=snapshot['node'];stage=body.get('stage','whole')
+        if body.get('provider',snapshot['provider'])!=snapshot['provider']:
+            raise HTTPException(409,'The default renderer changed. Check the generation input again.')
         if n['kind']!='image' or n.get('archived'):raise ValueError('Select a main image')
         if stage!='detail' and not n['params']['prompt'].strip() and not n['annotations'] and not snapshot['references']:raise ValueError('Write a brief or add instructions inside the frame')
-        if self.api.get('resolve_codex'):self.api['codex']=self.api['resolve_codex']()
-        if not self.api['codex'] or not Path(self.api['codex']).is_file():raise ValueError('Local Codex is unavailable')
+        if snapshot['provider']=='gpt':
+            if self.api.get('resolve_codex'):self.api['codex']=self.api['resolve_codex']()
+            if not self.api['codex'] or not Path(self.api['codex']).is_file():raise ValueError('Local Codex is unavailable')
         self.validate_stage(snapshot,stage)
         folder=self.task_folder(id);write_json(folder/'snapshot.json',snapshot);job=self.api['new_job'](id,'board')
         task=dict(id=folder.name,job=job['id'],board=id,node=node,stage=stage,status='queued',phase='queued',created=time.time(),sourceRevision=b['revision'])
@@ -244,19 +261,42 @@ class BoardApi:
                         +("Image 4 is a numbered REFERENCE SHEET only, not extra panels or objects to paste. An edited-target reference is a manually edited/annotated copy aligned with Image 1: interpret its changes and marks as editing guidance, never substitute it as the source or copy instructional scribbles into the result. " if snapshot['references'] else "")
                         +(f"Return ONE image with the SAME aspect ratio as Image 1 ({prep['width']} by {prep['height']}). Image 1 fills the output edge to edge: do not add white borders, letterbox bars, a paper frame, or margins. Image 2 and guide-sheet shapes do NOT determine the output shape. Preserve subject placement. " if prep.get('inputLayout')=='native-aspect-v1' else "Return ONE square image preserving Image 1 letterbox and subject placement. ")+"No labels, arrows, captions or contact sheet in the result.\n"
                         +(p['prompt'] or 'Follow the spatial annotations and reference relationships in Image 2.')+'\nSpatial context (positions relative to target image; arrows connect notes/references to intended regions):\n'+json.dumps(prep.get('spatial',{}),ensure_ascii=False)+('\nImage '+str(guide_index)+' is the PSD CHANNEL GUIDE SHEET. Each numbered cell covers the SAME full input image at the same camera and proportions. Read these as separate channels, NEVER as output panels, new objects or requested surface colours. Depth gives relative near/far and occlusion; form gives massing/surface folds; material regions give categorical boundaries, not requested albedo; shadow shows where shadows fall; emission identifies self-emitting sources and their colors, requiring local light spill and restrained bloom without moving the emitters or treating them as ordinary paint. '+light_guidance+'This is image guidance, not a hard geometry constraint. Cell manifest: '+json.dumps(guides,ensure_ascii=False) if guides else '')+'\nAnnotation instructions:\n'+'\n'.join(prep['notes'])+'\nReference purposes:\n'+'\n'.join(f"Reference item {i+1}: {r['node']['params'].get('referencePurpose','general')} reference — {r['node']['name']}" for i,r in enumerate(snapshot['references'])))
+                    if snapshot.get('provider')=='nano':
+                        (folder/'image-job').mkdir(exist_ok=True)
+                        write_json(folder/'nano-request.json',dict(prompt=brief,images=[str(i) for i in images],
+                                   size={1024:'1K',2048:'2K',4096:'4K'}[p['nanoSize']],
+                                   thinking=p['nanoThinking'],passes=p['nanoPasses']))
                     if (folder/'generated.png').is_file() and (folder/'image-job/receipt.json').is_file():
                         receipt=read_json(folder/'image-job/receipt.json')
                         with (folder/'generated.png').open('rb') as f:digest=hashlib.file_digest(f,'sha256').hexdigest()
                         if digest!=receipt['sha256']:raise ValueError('Stored image changed; refused reuse')
                         task['reusedImage']=True
+                    elif snapshot.get('provider')=='nano':
+                        await self.nano(job,'render',folder)
+                        receipt=read_json(folder/'image-job/receipt.json')
                     else:
                         generated,receipt=await self.generation.image(job,folder/'image-job',brief,
                             images)
                         self.check(job);shutil.copyfile(generated,folder/'generated.png')
                     phase('compositing');await self.raster(job,'finish',folder)
                     report=read_json(folder/'result.json');self.check(job)
+                    source=dict(task=task['id'],receipt=receipt,report=report,provider=snapshot.get('provider','gpt'))
+                    if snapshot.get('provider')=='nano' and p['nanoPasses']:
+                        phase('generatingPasses')
+                        try:
+                            await self.nano(job,'passes',folder)
+                        except ValueError as error:
+                            source['passError']=str(error)
+                        passes_file=folder/'nano-passes.json'
+                        if passes_file.is_file():
+                            passes=read_json(passes_file)
+                            source['passes']={key:self.store.put_asset(task['board'],folder/name,'.psd' if key=='psd' else '.png')
+                                              for key,name in passes['outputs'].items()}
+                            source['passReceipts']=passes['receipts']
+                            if passes.get('errors'):
+                                source['passError']='; '.join(f'{key}: {message}' for key,message in passes['errors'].items())
                     result=self.store.publish(task['board'],task['node'],self.store.put_asset(task['board'],folder/'result.png'),self.store.put_asset(task['board'],folder/'result-preview.png'),
-                        report['width'],report['height'],'whole',dict(task=task['id'],receipt=receipt,report=report),snapshot)
+                        report['width'],report['height'],'whole',source,snapshot)
                     task.update(result=result['id'],report=report)
             else:
                 phase('preparing');await self.raster(job,'detail',folder)
@@ -291,12 +331,13 @@ class BoardApi:
 def register(app,root,api,generation):
     board=BoardApi(root,api,generation);store=board.store;router=APIRouter()
     @router.get('/api/board-preferences')
-    async def preferences():return store.preference()
+    async def preferences():return {**store.preference(),'renderProvider':preferred_provider()}
     @router.put('/api/board-preferences')
     async def set_preferences(body:dict):
-        if set(body)-{'language','lastBoard','backupLimit','listWheel','autoLocate','confirmDelete','referenceAutoLocate'}:raise ValueError('Unknown setting')
+        if set(body)-{'language','lastBoard','backupLimit','listWheel','autoLocate','confirmDelete','referenceAutoLocate','renderProvider'}:raise ValueError('Unknown setting')
+        if 'renderProvider' in body:preferred_provider(body.pop('renderProvider'))
         if body.get('lastBoard'):store.folder(body['lastBoard'])
-        return store.preference(**body)
+        return {**store.preference(**body),'renderProvider':preferred_provider()}
     @router.get('/api/boards')
     async def boards():
         result=[]

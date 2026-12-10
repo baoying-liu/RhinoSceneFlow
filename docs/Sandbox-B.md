@@ -1,5 +1,13 @@
 # 沙盒 B：v0.2 自动化验收
 
+## 2026-12-10 · Nano Banana 设置与 Studio 启动
+
+公司 B 通道的管理服务已启动。管理任务 `f884697046854f8e9e84fcb4fe512bb9` 构建为零警告、零错误，随后在启动沙盒 Rhino 前报告缺少开发加载组件。安装目录缺少 `native/RegistryLauncher.exe`，B 未获得 Rhino PID。保留原始结果 `artifacts/rhino-B/nano-settings/job-result.json`。此前相同安装路径的正常修复曾失败，不能将编译或暂存视为宿主内加载。
+
+用隔离配置运行实际 Edge Studio，并调用与 Rhino 共用的 C# 偏好代码，确认默认渲染器双向同步。另验证原生 C# 可加密写入和替换测试 Key，Python 后端可解密同一份文件。测试使用合成凭据，不接触用户已有 Key。启动状态协议可识别同版本号的旧 Studio。Rhino B 内的设置交互和浏览器启动尚未验收。
+
+同日复查已安装的 0.11.4 MSI。其哈希与本地构建清单一致，File 表包含 `RegistryLauncher.exe`。应用功能修复返回 0，但该组件未执行重装，文件仍缺失。随后将与原包记录匹配的组件恢复到原安装目录，并在启动前核对 SHA-256。B 任务 `a3fdc6dd1727412a9ff0a5bb8d0d4e6e` 构建通过，11:45:20 EST 启动组件时返回 Access is denied，文件再次消失，B 无 Rhino PID。同期可读的 Defender、Code Integrity 和 AppLocker 日志未提供对应拦截记录。需要终端管理员核查这次执行拒绝及文件移除。修复和任务记录见 `artifacts/rhino-B/nano-settings/launcher-repair`。
+
 ## 2026-11-09 · 家里 B 完整更新到 0.22.4
 
 本机 B ID `0d327c4c84f644f089b73834ffd93cfe`，管理 MCP 19540。通过已安装启动器的 `--start-mcp` 入口启动管理服务，再执行 build_test `87027f3741a5461489400878d15fb02b`；成功，0 warnings / 0 errors。部署目录 `20261110-041020-8ead82416d264ad281f62ff051d92687` 使用 UTC 命名，本地日期仍为 11 月 9 日。

@@ -104,7 +104,11 @@ public static class PostProduction
             using var response=await http.GetAsync($"http://127.0.0.1:{port}/api/status");if(!response.IsSuccessStatusCode)return null;
             using var state=JsonDocument.Parse(await response.Content.ReadAsStringAsync());
             if(state.RootElement.GetProperty("service").GetString()!="RhinoSceneFlow.PostProduction")return null;
-            if(state.RootElement.GetProperty("version").GetString()!=ServiceVersion)throw new NotSupportedException("后期工作台有旧版服务正在运行，请在旧页面点击‘关闭服务’再打开新版。");
+            var current=state.RootElement;
+            bool hasNano=current.TryGetProperty("renderProviders",out var providers)&&
+                providers.ValueKind==JsonValueKind.Array&&providers.EnumerateArray().Any(value=>value.ValueKind==JsonValueKind.String&&value.GetString()=="nano");
+            if(current.GetProperty("version").GetString()!=ServiceVersion||!hasNano)
+                throw new NotSupportedException("后期工作台有旧版服务正在运行，请在旧页面点击‘关闭服务’再打开新版。");
             return new(port,token);
         }
         catch(Exception e) when(e is IOException or JsonException or HttpRequestException or TaskCanceledException){return null;}

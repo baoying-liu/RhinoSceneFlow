@@ -193,6 +193,7 @@ def context_diagram(folder,s,im,marks):
 
 def finish(folder):
     s=read_json(folder/'snapshot.json');p=read_json(folder/'prepared.json');base=opened(folder/'base.png');raw=opened(folder/'generated.png')
+    mask=Image.open(folder/'mask.png')
     if raw.width*raw.height>16_777_216:raise ValueError('Generated image exceeds the pixel limit')
     generated=list(raw.size)
     if p.get('inputLayout')=='native-aspect-v1':
@@ -200,19 +201,27 @@ def finish(folder):
         # guessed whitespace crops. White backgrounds may be intentional.
         if abs(raw.width/raw.height/(base.width/base.height)-1)>.025:
             raise ValueError(f'Generated image aspect ratio does not match the requested {base.width}:{base.height} canvas. No image was published; retry with the requested aspect ratio.')
+        if s.get('provider')=='nano':
+            # A protected pixel is exact when source and destination grids coincide.
+            # At a different resolution, resample the source and its mask first.
+            scale=s['node']['params']['nanoSize']/max(base.size)
+            size=tuple(max(1,round(n*scale)) for n in base.size)
+            base=base.resize(size,Image.Resampling.LANCZOS)
+            mask=mask.resize(size,Image.Resampling.NEAREST)
         candidate=raw.resize(base.size,Image.Resampling.LANCZOS)
     else:
         # Frozen pre-change tasks retain their original coordinate contract.
         if abs(raw.width/raw.height-1)>.025:raise ValueError('Expected a square letterboxed result; refused distorted backfill')
         raw=raw.resize((1536,1536),Image.Resampling.LANCZOS);x,y=p['offset'];w,h=p['size']
         candidate=raw.crop((x,y,x+w,y+h)).resize(base.size,Image.Resampling.LANCZOS)
-    a=np.asarray(base);b=np.asarray(candidate);m=np.asarray(Image.open(folder/'mask.png')).astype(np.float32)/255
+    a=np.asarray(base);b=np.asarray(candidate);m=np.asarray(mask).astype(np.float32)/255
     rgb=np.clip(np.round(a[:,:,:3].astype(np.float32)*(1-m[:,:,None])+b[:,:,:3].astype(np.float32)*m[:,:,None]),0,255).astype(np.uint8)
     rgb[m==0]=a[:,:,:3][m==0];result=Image.fromarray(np.dstack([rgb,a[:,:,3]]));result.save(folder/'result.png')
     result.thumbnail((1200,1200));result.save(folder/'result-preview.png')
     write_json(folder/'result.json',dict(width=base.width,height=base.height,generatedSize=generated,
         editablePixels=p['editablePixels'],totalPixels=p['totalPixels'],changedPixels=int(np.count_nonzero(np.any(rgb!=a[:,:,:3],axis=2))),
-        note='Mask/alpha restoration is exact. AI-added design details still require review.'))
+        note=('Mask/alpha preserved on the output grid. Source resampled when sizes differ.' if s.get('provider')=='nano'
+              else 'Mask/alpha restoration is exact. AI-added design details still require review.')))
 
 def detail(folder):
     s=read_json(folder/'snapshot.json');im=opened(s['image']);size=s.get('descriptionSize',s['node']['params']['outputSize']);ratio=size/max(im.size)

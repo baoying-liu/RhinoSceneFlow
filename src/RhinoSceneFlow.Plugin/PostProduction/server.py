@@ -216,7 +216,8 @@ async def style():
 async def status():
     refresh_codex()
     return dict(service='RhinoSceneFlow.PostProduction', version=VERSION, pid=os.getpid(),
-                codexAvailable=bool(args.codex and Path(args.codex).is_file()), generationAvailable=True)
+                codexAvailable=bool(args.codex and Path(args.codex).is_file()), generationAvailable=True,
+                renderProviders=['gpt','nano'])
 
 
 @app.get('/api/projects')

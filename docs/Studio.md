@@ -6,12 +6,12 @@
 
 1. 顶部导入 PSD、PNG、JPEG、WebP，或拖到中央工作区。支持本机路径、Rhino 已有导出项目及 `.sflowboard` 工程包。
 2. 原始输入像素不可覆盖，保留文件后缀；其生成设置无需解锁即可调整，作为创建子级的模板。原图创建子级时复制当前描述与参数，生图成功后清空原图模板描述、保留参数。已生成图保留自己的描述及锁定状态，由它创建的子级／同级描述为空、参数继承所选图。创建只建立黄色待生成白板，不调用 AI；新节点标注与参考图为空。
-3. 编辑白板后点击“更新图片”。结果写回同一节点并锁定；再次修改需手动解锁。创建同级使用所选结果的父级输入，继承所选结果的参数。更新保留历史，不覆盖原 PSD。整图维持输入像素尺寸及宽高比。
+3. 编辑白板后点击“更新图片”。结果写回同一节点并锁定；再次修改需手动解锁。创建同级使用所选结果的父级输入，继承所选结果的参数。更新保留历史，不覆盖原 PSD。GPT Image 的整图保留输入尺寸。Nano Banana 3 保留宽高比，长边使用本次选择的尺寸。
 4. 需要标注时使用“在画布中显示”。手绘笔、箭头、文字、Label、修改区域／保护区域可在画布自由放置，考虑框确定对应主体的输入范围；笔压存储在笔迹点中，触摸不当作画笔。
 5. 添加或粘贴参考图。参考图是独立画布资源，通过考虑框确定参与范围；只有与该生成框相交的部分参与输入，最多四张。用途可选材质、风格、形态、植物、配色等。它们会组成一张编号参考板，连同干净主体、标注图和像素蒙版送入模型，最多四个输入附件，不用挤掉主体或蒙版。
 6. 满意后选中对应整图版本，切到“高清细化”，选择 1K／2K／4K 长边、分块尺寸和上下文。次数上限随设置显示。直接使用已确认整图作为统一参考，不另生成一张风格参考图。结果仍需检查设计细节和构图。
 7. 被提示检查的分块不自动合并。在“历史 → 检查分块”查看、接受或重试；接受后更新对应白板并锁定。
-8. 选中图导出 PNG／JPEG／WebP；混合比例影响预览和导出。标注不会进入最终图片。当前不输出分层结果 PSD。
+8. 选中图导出 PNG／JPEG／WebP；混合比例影响预览和导出。标注不会进入最终图片。Nano Banana 3 的可选分层 PSD 和辅助通道可从对应结果下载。
 
 ## 双视图与保存
 
@@ -204,3 +204,11 @@ sheet and manifest under **PSD guides**. This adds image context, not an extra
 image-generation request and not ControlNet/hard geometry enforcement. Explicit
 pixel protection remains enforced during backfill. A PNG/result parent does not
 reacquire its coarse ancestor PSD; HD continues from the approved anchor.
+
+## AI render providers
+
+Rhino **Settings → Connections and updates** and the Studio **Settings** share the default renderer. An image draft can inherit the default or choose **GPT Image** or **Nano Banana 3** for its own generation. Changing the default leaves previously generated pixels and receipts intact. The input check records the renderer and rejects confirmation if the default changes before submission.
+
+Nano Banana 3 uses the Gemini API and sends the same frozen source, guidance and edit masks as the whole-image workflow. Choose a long edge of 1K, 2K or 4K and select any additional outputs. A layered PSD opens on the finished render and contains a hidden editable decomposition group. Enable the group and hide the finished render to edit its constituent layers. Depth, camera-space normals and segmentation are AI estimates of the rendered image. Their download buttons and the provider receipt belong to that result version.
+
+In Rhino, open **Settings → Connections and updates → Nano Banana 3 · Gemini API Key**. Use **Get a key in Google AI Studio** to open the key page, then paste the key into the masked field and select **Save API key securely**. Windows uses current-user DPAPI and reads the existing file created by `scripts/Save-GeminiApiKey.cmd`. macOS uses a login Keychain generic-password item named `RhinoSceneFlow Gemini API`. Both platforms also accept a `GEMINI_API_KEY` environment variable for managed runtimes. The browser receives result files and metadata. Gemini credentials stay on the local computer.
