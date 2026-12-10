@@ -59,7 +59,9 @@ Object.assign(strings['zh-CN'],{retrying:'正在重试分块'});
 
 Object.assign(strings.en,{renderEngine:'AI renderer',defaultRenderer:'Default renderer',modelThinking:'Thinking level',
  minimal:'Minimal',medium:'Medium',high:'High',extraOutputs:'Additional outputs',layeredPsd:'Layered PSD',
+ estimatedOutputs:'AI estimates depth, surface normals and segmentation from the rendered image.',
  depthMap:'Depth map',normalMap:'Surface normal map',segmentationMap:'Segmentation map',generatingPasses:'Generating additional outputs'});
 Object.assign(strings['zh-CN'],{renderEngine:'AI 渲染器',defaultRenderer:'默认渲染器',modelThinking:'推理强度',
  minimal:'低',medium:'中',high:'高',extraOutputs:'额外输出',layeredPsd:'分层 PSD',
+ estimatedOutputs:'深度、表面法线和分割由 AI 根据渲染图估算。',
  depthMap:'深度图',normalMap:'表面法线图',segmentationMap:'分割图',generatingPasses:'正在生成额外输出'});

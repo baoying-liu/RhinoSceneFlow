@@ -16,6 +16,10 @@ from project import read_json, write_json
 
 MODEL = 'gemini-nano-banana-3'
 PROVIDERS = ('gpt', 'nano')
+KEYCHAIN_TIMEOUT = 60
+# The security CLI returns the low byte of the Keychain OSStatus as its exit code.
+KEYCHAIN_ITEM_NOT_FOUND = -25300 & 0xff
+KEYCHAIN_ACCESS_DENIED = {-128 & 0xff, -25293 & 0xff}
 MAPS = {
     'depth': ('Depth', 'Return only a pixel-aligned relative depth map. Use equal red, green and blue values, with nearer visible surfaces brighter, distant surfaces darker and sky black. Preserve the exact frame and object boundaries. No legend or labels.'),
     'normals': ('Surface normals', 'Return only a pixel-aligned camera-space surface normal map, with +X right, +Y up and +Z toward the viewer. Encode R=(1-X)*127.5, G=(1+Y)*127.5, B=(1+Z)*127.5. Exclude lighting and textures. Preserve the exact frame. No legend or labels.'),
@@ -45,15 +49,40 @@ def preferred_provider(value=None):
     return provider if provider in PROVIDERS else 'gpt'
 
 
+def mac_gemini_key():
+    try:
+        result = subprocess.run(
+            ['/usr/bin/security', 'find-generic-password', '-s', 'RhinoSceneFlow Gemini API', '-w'],
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=KEYCHAIN_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        raise ValueError(f'macOS Keychain authorization timed out after {KEYCHAIN_TIMEOUT} seconds. '
+                         'Retry generation and choose Allow in the Keychain prompt.') from None
+    except OSError:
+        raise ValueError('Could not open macOS Keychain to read the Gemini API key. Retry generation.') from None
+    if result.returncode == KEYCHAIN_ITEM_NOT_FOUND:
+        raise ValueError('Save a Gemini API key in Rhino Settings → Connections and updates before using Nano Banana 3.')
+    if result.returncode in KEYCHAIN_ACCESS_DENIED:
+        raise ValueError('macOS Keychain access to the Gemini API key was denied. '
+                         'Retry generation and choose Allow in the Keychain prompt.')
+    if result.returncode:
+        raise ValueError('macOS Keychain could not unlock the saved Gemini API key. '
+                         'Unlock your login Keychain, then retry generation and choose Allow if prompted.')
+    try:
+        key = result.stdout.decode('utf-8').strip()
+    except UnicodeDecodeError:
+        key = ''
+    if not key:
+        raise ValueError('The Gemini API key in macOS Keychain is unreadable. '
+                         'Save it again in Rhino Settings → Connections and updates.')
+    return key
+
+
 def gemini_key():
     key = os.environ.get('GEMINI_API_KEY')
     if key:
         return key
     if sys.platform == 'darwin':
-        result = subprocess.run(['/usr/bin/security', 'find-generic-password', '-s',
-                                 'RhinoSceneFlow Gemini API', '-w'], capture_output=True, timeout=5)
-        if result.returncode == 0 and result.stdout.strip():
-            return result.stdout.decode().strip()
+        return mac_gemini_key()
     if sys.platform == 'win32':
         path = product_path() / 'credentials' / 'gemini-api-key.dpapi'
         if path.is_file():
@@ -85,7 +114,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def generate(prompt, paths, size, thinking, max_images=1, lossless=False):
+def generate(prompt, paths, size, thinking, max_images=1, lossless=False, *, api_key=None):
     from PIL import Image
 
     parts = [{'type': 'text', 'text': prompt}] if lossless else [{'text': prompt}]
@@ -117,7 +146,7 @@ def generate(prompt, paths, size, thinking, max_images=1, lossless=False):
                'generationConfig': {'responseModalities': ['IMAGE'], 'thinkingConfig': {'thinkingLevel': thinking},
                                     'imageConfig': {'imageSize': size, 'aspectRatio': ratio_text}}}
     route = f'models/{MODEL}:generateContent'
-    headers = {'Content-Type': 'application/json', 'x-goog-api-key': gemini_key()}
+    headers = {'Content-Type': 'application/json', 'x-goog-api-key': gemini_key() if api_key is None else api_key}
     if lossless:
         route = 'interactions'
         headers['Api-Revision'] = '2026-05-20'

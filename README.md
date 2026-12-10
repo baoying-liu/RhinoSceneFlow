@@ -1,10 +1,10 @@
 # SceneFlow for Rhino 8
 
-**Public preview · 0.23.5 · Windows x64 · Rhino 8.34+ / .NET 8**
+**Public preview · 0.23.5 · Windows x64 and Apple Silicon · Rhino 8 / .NET 8**
 
 AI assets → physical-scale materials and UV → planting → layered PSD → AI postproduction.
 
-[Download the preview](https://github.com/baoying-liu/RhinoSceneFlow/releases/tag/v0.23.5) · [Installation guide](docs/Getting-Started.md) · [Report an issue](https://github.com/baoying-liu/RhinoSceneFlow/issues)
+[Windows download](https://github.com/baoying-liu/RhinoSceneFlow/releases/tag/v0.23.5) · [Mac download](https://github.com/baoying-liu/RhinoSceneFlow/releases/tag/v0.23.5-mac.preview.6) · [Windows setup](docs/Getting-Started.md) · [Mac setup](macOS/README.md#install-the-public-preview) · [Report an issue](https://github.com/baoying-liu/RhinoSceneFlow/issues)
 
 ## Videos
 
@@ -34,16 +34,13 @@ Click a preview to watch, or browse the [RhinoSceneFlow playlist](https://www.yo
 
 Run **`RhinoSceneFlow`** in Rhino to open the dockable tools.
 
-Download the **EXE from Releases**, rather than GitHub's source ZIP, for installation.
-The installer targets standard Rhino 8 for the current Windows user; it does not install
-into RhinoDevSandbox B. Python/image runtimes and original McNeel MCP are bundled.
+**Windows x64:** Download the EXE for Rhino 8.34 or later. The installer targets standard Rhino for the current user and bundles the Python/image runtime and original McNeel MCP.
+
+**Apple Silicon:** Download the Yak for Rhino 8.21 or later in the Rhino 8 series. Install it through Rhino Package Manager, then follow the [Mac setup guide](macOS/README.md#install-the-public-preview) for Python and MCP.
 GPT Image uses the Codex CLI and your own supported sign-in. Nano Banana 3
 uses a Gemini API key configured in SceneFlow settings.
 
-This is an **unsigned public preview**, not a stable production release. Clean-machine
-installation, repair, uninstall and new-recipient authorization
-remain unverified. Automatic update installation is disabled. Back up user work and
-read the [installation guide and limitations](docs/Getting-Started.md).
+Both builds are unsigned public previews and require manual installation. Read the [Windows installation and validation notes](docs/Getting-Started.md) or the [Mac requirements and limitations](macOS/README.md#install-the-public-preview).
 
 ## Documentation
 

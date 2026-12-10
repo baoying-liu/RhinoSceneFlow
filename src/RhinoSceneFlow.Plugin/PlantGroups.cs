@@ -352,14 +352,21 @@ public static class PlantGroups
         var obj=doc.Objects.FindId(id)??throw new ArgumentException("种植对象已删除。");var spec=Read(obj)??throw new ArgumentException("不是种植组合。");work.TryGetValue((doc.RuntimeSerialNumber,id),out var w);var rows=Rows(obj);
         return new{id,spec,count=rows.Length,manual=rows.Count(r=>r.Manual),detached=rows.Count(r=>r.Detached),exclusionConflicts=w?.ExclusionConflicts??0,missingExclusions=spec.ExclusionObjects.Count(id=>doc.Objects.FindId(id)==null),busy=w==null||w.Stamp!=Stamp(doc,obj)||w.Task!=null||w.Stage=="等待曲面稳定…",stage=w?.Stage??"等待检查",error=w?.Error};
     }
-    internal static IEnumerable<(RhinoObject Object,PlantBillboard Billboard,bool Manual,string Path)> Drawables(RhinoDoc doc,RhinoObject obj)
+    internal static IEnumerable<(RhinoObject Object,PlantBillboard Billboard,bool Manual,string Path)> Drawables(RhinoDoc doc,RhinoObject obj,MaterialLibrary? library=null)
     {
-        var cache=Decoded(obj);var spec=cache.Spec;double units=RhinoMath.UnitScale(doc.ModelUnitSystem,UnitSystem.Meters);var images=spec.Assets.ToDictionary(p=>p.Key,p=>PlantService.Image(p.Value.Image,p.Value.Sha256));var matrix=Matrix(obj);var xs=new Vector3d(1,0,0);xs.Transform(matrix);var ys=new Vector3d(0,1,0);ys.Transform(matrix);var zs=new Vector3d(0,0,1);zs.Transform(matrix);double widthScale=Math.Sqrt(xs.Length*ys.Length),heightScale=zs.Length;
+        var cache=Decoded(obj);var spec=cache.Spec;double units=RhinoMath.UnitScale(doc.ModelUnitSystem,UnitSystem.Meters);
+        library ??= PlantService.Library;
+        var images = spec.Assets.ToDictionary(entry => entry.Key, entry =>
+        {
+            string path = PlantService.InstanceImage(entry.Value, library);
+            return (Path: path, Image: PlantService.Image(path, entry.Value.Sha256));
+        });
+        var matrix=Matrix(obj);var xs=new Vector3d(1,0,0);xs.Transform(matrix);var ys=new Vector3d(0,1,0);ys.Transform(matrix);var zs=new Vector3d(0,0,1);zs.Transform(matrix);double widthScale=Math.Sqrt(xs.Length*ys.Length),heightScale=zs.Length;
         foreach(var row in cache.Rows)
         {
             if(!spec.Assets.TryGetValue(row.Asset,out var a))continue;var p=row.Position/units;
-            var billboard=new PlantBillboard(obj.Id+"/"+row.Id,a.ScientificName,a.ScientificName+(row.Manual?" · 手工":" · 自动"),p,a.WidthMeters*row.Scale/units*widthScale,a.HeightMeters*row.Scale/units*heightScale,a.AnchorU,a.AnchorV,row.Mirror,images[row.Asset]);
-            yield return(obj,billboard with{AssetId=a.Asset},row.Manual,a.Image);
+            var billboard=new PlantBillboard(obj.Id+"/"+row.Id,a.ScientificName,a.ScientificName+(row.Manual?" · 手工":" · 自动"),p,a.WidthMeters*row.Scale/units*widthScale,a.HeightMeters*row.Scale/units*heightScale,a.AnchorU,a.AnchorV,row.Mirror,images[row.Asset].Image);
+            yield return(obj,billboard with{AssetId=a.Asset},row.Manual,images[row.Asset].Path);
         }
     }
 }

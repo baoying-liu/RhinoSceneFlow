@@ -6,7 +6,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from PIL import Image
 from project import read_json, write_json
-from render_provider import MAPS, generate
+from render_provider import MAPS, gemini_key, generate
 
 
 def render(folder):
@@ -20,7 +20,7 @@ def render(folder):
     write_json(folder / 'image-job' / 'receipt.json', receipt)
 
 
-def layered_psd(source, target, size, thinking):
+def layered_psd(source, target, size, thinking, api_key):
     from psd_tools import PSDImage
     from psd_tools.api.layers import Group, PixelLayer
 
@@ -29,7 +29,7 @@ def layered_psd(source, target, size, thinking):
         'Return separate images in this order: inpainted background and ground, architecture, '
         'vegetation, people and foreground objects. Preserve every element position and size. '
         'Return transparent foreground layers, with no labels or contact sheets.',
-        [source], size, thinking, max_images=6, lossless=True)
+        [source], size, thinking, max_images=6, lossless=True, api_key=api_key)
     if len(images) < 3 or any(image.getchannel('A').getextrema()[0] == 255 for image in images[1:]):
         raise ValueError('Nano Banana did not return usable transparent PSD layers')
     with Image.open(source) as original:
@@ -47,25 +47,35 @@ def layered_psd(source, target, size, thinking):
 
 def passes(folder):
     request = read_json(folder / 'nano-request.json')
+    requested = request['passes']
+    if not requested:
+        return
     source = folder / 'result.png'
     size, thinking = request['size'], request['thinking']
     outputs, receipts, errors = {}, {}, {}
-    for key in request['passes']:
+    result = folder / 'nano-passes.json'
+    try:
+        api_key = gemini_key()
+    except (ValueError, OSError) as error:
+        write_json(result, {'outputs': outputs, 'receipts': receipts,
+                            'errors': dict.fromkeys(requested, str(error))})
+        return
+    for key in requested:
         try:
             if key == 'psd':
                 name = 'psd.psd'
-                receipts[key] = layered_psd(source, folder / name, size, thinking)
+                receipts[key] = layered_psd(source, folder / name, size, thinking, api_key)
             else:
                 name = f'{key}.png'
                 _, prompt = MAPS[key]
-                images, receipts[key] = generate(prompt, [source], size, thinking, lossless=True)
+                images, receipts[key] = generate(prompt, [source], size, thinking, lossless=True, api_key=api_key)
                 with Image.open(source) as original:
                     sampler = Image.Resampling.NEAREST if key == 'segmentation' else Image.Resampling.BILINEAR
                     images[0].convert('RGB').resize(original.size, sampler).save(folder / name)
             outputs[key] = name
         except (ValueError, OSError) as error:
             errors[key] = str(error)
-        write_json(folder / 'nano-passes.json', {'outputs': outputs, 'receipts': receipts, 'errors': errors})
+        write_json(result, {'outputs': outputs, 'receipts': receipts, 'errors': errors})
 
 
 if __name__ == '__main__':

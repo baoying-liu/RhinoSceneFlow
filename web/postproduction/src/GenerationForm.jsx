@@ -1,4 +1,4 @@
-import React from 'react';
+import React,{useId} from 'react';
 import PsdLayers from './PsdLayers';
 import {defaults,briefForPreset,tileEstimate} from './model';
 
@@ -10,6 +10,7 @@ export default function GenerationForm({node,input,step,t,patch,FieldTitle,Slide
  const provider=node.params.renderProvider||'default';
  const nano=(provider==='default'?defaultRenderer:provider)==='nano';
  const passes=node.params.nanoPasses||[];
+ const outputsHint=useId();
  const region=scoped.some(a=>a.kind==='edit'&&(a.raster||a.closed&&a.points?.length>=3)&&a.enabled!==false),scope=node.params.editScope==='auto'||!node.params.editScope?(scoped.some(a=>a.kind==='edit'&&a.enabled!==false)?'local':'whole'):node.params.editScope;
  return <>
   <label className="field"><FieldTitle label={t('renderEngine')} t={t} onReset={()=>patch({renderProvider:'default'})}/>
@@ -21,7 +22,8 @@ export default function GenerationForm({node,input,step,t,patch,FieldTitle,Slide
     <label className="field">{t('output')}<select value={node.params.nanoSize} onChange={e=>patch({nanoSize:Number(e.target.value)})}>{[1024,2048,4096].map((size,i)=><option key={size} value={size}>{i===2?4:i+1}K</option>)}</select></label>
     <label className="field">{t('modelThinking')}<select value={node.params.nanoThinking} onChange={e=>patch({nanoThinking:e.target.value})}>{['minimal','medium','high'].map(level=><option key={level} value={level}>{t(level)}</option>)}</select></label>
   </div>
-  <fieldset className="advancedParameters"><legend>{t('extraOutputs')}</legend>
+  <fieldset className="advancedParameters" aria-describedby={outputsHint}><legend>{t('extraOutputs')}</legend>
+    <p id={outputsHint} className="hint">{t('estimatedOutputs')}</p>
     {Object.entries(passLabels).map(([key,label])=><label className="checkField" key={key}><input type="checkbox" checked={passes.includes(key)} onChange={e=>patch({nanoPasses:e.target.checked?[...passes,key]:passes.filter(p=>p!==key)})}/>{t(label)}</label>)}
   </fieldset></>}
   <label className="field"><FieldTitle label={t('brief')} t={t} onReset={()=>patch({prompt:''})}/><textarea rows={5} maxLength={16000} placeholder={t('briefHint')} value={node.params.prompt} onChange={e=>patch({prompt:e.target.value})}/></label>

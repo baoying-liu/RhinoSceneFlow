@@ -1,5 +1,15 @@
 # v0.2.1 验收清单
 
+## 2026-12-10 · Mac 0.23.5 preview.6
+
+Apple M5 / Rhino 8.21.25188.17002. The owner authorized testing in the existing standard Mac Rhino. McNeel MCP identified the loaded preview.6 assembly and launched the matching installed Studio payload. The 353-point Settings panel and native WKWebView chat initialized. The native renderer preference propagated to Studio, then the Studio change propagated back to the native selector. A separate browser fixture confirmed per-job overrides and preserved Nano Banana settings during switching.
+
+The Rhino light fixture exported three real PSDs. Independent decoding confirmed People and Other layers, the initially hidden Rhino Lights layer, and different shadow output for active, zero-shadow and disabled lights. The Windows-saved Hillside copy resolved 18 plant instances from a local library with its original paths still in the model. The fallback accepted matching SHA-256 references and rejected a mismatched checksum. In the temporary model, 69 UV mappings were recomputed, the grass and two surface random caches were rebaked locally, and six RDK texture paths were relinked to embedded images. The native 1200 × 900 export contained 26 pixel layers in the report. Independent decoding counted 29 entries including groups and confirmed separate textured materials, shadow, plants, Shaded capture, and hidden depth and layer-color guides. The OneDrive source model retained its original SHA-256. Rhino saved the remapping and relinking changes only to the working copy. An earlier direct run with a OneDrive placeholder library blocked Rhino in a filesystem open. After authorized process recovery, validation used downloaded local copies and preserved the original library setting.
+
+Real Mac Studio tasks generated a 1280 × 720 GPT Image base and a 4096 × 2304 Nano Banana result. Depth, surface normals and segmentation decoded at the same size. The layered PSD decoded with a visible finished render and four editable layers in a hidden decomposition group. The model tasks ran through an installed preview with the same Studio and worker payload as preview.6. Cloud durations were 46 seconds for GPT Image and 212 seconds for Nano Banana including the auxiliary outputs. These are single-case observations.
+
+The arm64 Yak verifier, Core suite, UI text, ChatKit protocol, Gemini credential fixtures, and Studio board/input/PSD participation regressions passed. The standalone raster-stability fixture requires the original 01 Hillside Axon PSD and its fixed pixel coordinates. The tutorial PSD is a different export and did not satisfy that fixture. Evidence is under `artifacts/macos/acceptance-0235`.
+
 ## 2026-12-10 · 正式 Rhino 0.23.5 升级与双向同步
 
 在已安装 0.23.4 的 Windows 用户环境，使用 0.23.5 EXE 正常升级，安装退出码为 0，已安装 RHP 的 SHA-256 与安装负载一致。正式 Rhino 8.35 显示一次性加载提示。在空白文档检查 Rhino 设置中的空白遮蔽输入框和现有凭据状态，安装版 Python 通过同一份加密凭据查询 Nano Banana 3，Google 返回 HTTP 200，未调用生图。原生下拉框由 GPT Image 切到 Nano Banana 3，Rhino 原生工作台按钮启动了 0.23.5 Studio。Edge 读取到 Nano Banana 3，再从网页设置切回 GPT Image，Rhino 下拉框同步恢复原默认值。分层 PSD 保存同时用开发版 psd-tools 1.10.9 和安装版 1.12.1 重新解码验证。记录在 `artifacts/formal-rhino-tests/preview-0235`。

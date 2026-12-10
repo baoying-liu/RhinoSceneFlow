@@ -173,12 +173,16 @@ public static class PlantService
         string path=InstanceImage(item);
         return new(obj.Id.ToString(),item.ScientificName,obj.Name,new(point.Location.X,point.Location.Y,point.Location.Z),item.WidthMeters*scale,item.HeightMeters*scale,item.AnchorU,item.AnchorV,item.Mirror,Image(path,item.Sha256)){Kind=item.Kind,AssetId=item.Asset};
     }
-    private static string InstanceImage(PlantInstance item)
+    internal static string InstanceImage(PlantInstance item, MaterialLibrary? plantLibrary = null)
     {
-        if(item.Kind=="plant"||File.Exists(item.Image))return item.Image;
-        var asset=Cutouts.Get(item.Asset);
-        if(!asset.Sha256["baseColor"].Equals(item.Sha256,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("Cutout image checksum mismatch.");
-        return Cutouts.MapPath(asset,"baseColor");
+        if (File.Exists(item.Image)) return item.Image;
+
+        var library = item.Kind == "plant" ? plantLibrary ?? Library : Cutouts;
+        var asset = library.Get(item.Asset);
+        if (!asset.Sha256.TryGetValue("baseColor", out var hash) ||
+            !hash.Equals(item.Sha256, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("The asset library image does not match the saved plant or cutout.");
+        return library.MapPath(asset, "baseColor");
     }
     internal static IEnumerable<(RhinoObject Object,PlantBillboard Billboard,bool Manual,string Path)> Drawables(RhinoDoc doc,RhinoViewport viewport)
     {
@@ -187,11 +191,11 @@ public static class PlantService
     private static IEnumerable<(RhinoObject Object,PlantBillboard Billboard,bool Manual,string Path)> DrawablesFor(RhinoDoc doc,RhinoObject obj,RhinoViewport viewport,BillboardSettings settings,MaterialLibrary library,string season)
     {
         var camera=Camera(viewport);
-        if(PlantGroups.IsGroup(obj)){foreach(var entry in PlantGroups.Drawables(doc,obj)){var resolved=Seasonal(entry.Billboard,entry.Path,entry.Billboard.AssetId,camera,settings,library,season);yield return(entry.Object,resolved.Billboard,entry.Manual,resolved.Path);}}
+        if(PlantGroups.IsGroup(obj)){foreach(var entry in PlantGroups.Drawables(doc,obj,library)){var resolved=Seasonal(entry.Billboard,entry.Path,entry.Billboard.AssetId,camera,settings,library,season);yield return(entry.Object,resolved.Billboard,entry.Manual,resolved.Path);}}
         else
         {
             var item=Read(obj)!;var billboard=Billboard(doc,obj);
-            var resolved=item.Kind=="plant"?Seasonal(billboard,item.Image,item.Asset,camera,settings,library,season):(Billboard:billboard,Path:InstanceImage(item));
+            var resolved=item.Kind=="plant"?Seasonal(billboard,InstanceImage(item,library),item.Asset,camera,settings,library,season):(Billboard:billboard,Path:InstanceImage(item));
             yield return(obj,resolved.Billboard,false,resolved.Path);
         }
     }
